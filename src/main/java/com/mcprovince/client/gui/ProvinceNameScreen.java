@@ -6,11 +6,9 @@ import com.mcprovince.core.Lang;
 import com.mcprovince.core.Province;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /** 给一块行政区划起名字：中文名、英文名、级别，外带换个颜色。 */
@@ -87,18 +85,18 @@ public class ProvinceNameScreen extends Screen {
 
     public static void open() {
         Minecraft minecraft = Minecraft.getInstance();
-        Screen parent = minecraft.gui == null ? null : minecraft.gui.screen();
-        minecraft.setScreenAndShow(new ProvinceNameScreen(parent, Province.NO_PARENT));
+        Screen parent = minecraft.screen;
+        minecraft.setScreen(new ProvinceNameScreen(parent, Province.NO_PARENT));
     }
 
     /** 从指定界面跳进来（树状图里刚新建完就直接来命名）。 */
     public static void open(Screen parent) {
-        Minecraft.getInstance().setScreenAndShow(new ProvinceNameScreen(parent, Province.NO_PARENT));
+        Minecraft.getInstance().setScreen(new ProvinceNameScreen(parent, Province.NO_PARENT));
     }
 
     /** 直接改指定的那一块区划，不用先在地图上选中它。 */
     public static void open(Screen parent, int provinceId) {
-        Minecraft.getInstance().setScreenAndShow(new ProvinceNameScreen(parent, provinceId));
+        Minecraft.getInstance().setScreen(new ProvinceNameScreen(parent, provinceId));
     }
 
     @Override
@@ -187,19 +185,19 @@ public class ProvinceNameScreen extends Screen {
      *
      * @return 这一格正在滚动就返回它的键，否则 {@code null}
      */
-    private String drawCellLabel(GuiGraphicsExtractor graphics, AdminLevels.Name name, int cx, int cy,
+    private String drawCellLabel(GuiGraphics graphics, AdminLevels.Name name, int cx, int cy,
             boolean hover) {
         String label = levelLabel(name);
         int textW = this.font.width(label);
         int baseline = cy + 5;
         if (textW <= this.cellW - 6) {
-            graphics.centeredText(this.font, label, cx + this.cellW / 2, baseline, COL_TEXT);
+            graphics.drawCenteredString(this.font, label, cx + this.cellW / 2, baseline, COL_TEXT);
             return null;
         }
         if (!hover) {
             // 平时就露开头那一段，剩下的裁在格子外——想看全名把鼠标停上去。
             graphics.enableScissor(cx + 2, cy + 1, cx + this.cellW - 2, cy + CELL_H - 1);
-            graphics.text(this.font, label, cx + 3, baseline, COL_TEXT);
+            graphics.drawString(this.font, label, cx + 3, baseline, COL_TEXT);
             graphics.disableScissor();
             return null;
         }
@@ -213,9 +211,9 @@ public class ProvinceNameScreen extends Screen {
         int offset = (int) Math.round(travelled % span);
         int x = cx + 3 - offset;
         graphics.enableScissor(cx + 2, cy + 1, cx + this.cellW - 2, cy + CELL_H - 1);
-        graphics.text(this.font, label, x, baseline, COL_TEXT);
+        graphics.drawString(this.font, label, x, baseline, COL_TEXT);
         // 后一份紧跟在前一份后面：滚出去的同时下一份从右边接上，看着是连着的。
-        graphics.text(this.font, label, x + (int) Math.round(span), baseline, COL_TEXT);
+        graphics.drawString(this.font, label, x + (int) Math.round(span), baseline, COL_TEXT);
         graphics.disableScissor();
         return name.key();
     }
@@ -249,13 +247,13 @@ public class ProvinceNameScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, this.width, this.height, 0xB0000000);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
 
         List<AdminLevels.Name> all = levels();
         int total = all.size();
@@ -269,14 +267,14 @@ public class ProvinceNameScreen extends Screen {
         int panelBottom = buttonY + 22;
 
         graphics.fill(this.gridX - 8, panelTop, this.gridX + this.gridW + 8, panelBottom, COL_PANEL);
-        graphics.outline(this.gridX - 8, panelTop, this.gridW + 16, panelBottom - panelTop, COL_EDGE);
+        graphics.renderOutline(this.gridX - 8, panelTop, this.gridW + 16, panelBottom - panelTop, COL_EDGE);
 
         int titleW = this.gridW + 16;
         Ui.scrollingText(graphics, this.font, "title:" + title(), title(), mouseX, mouseY,
                 (this.width - titleW) / 2, 8, titleW, 12, COL_TEXT, true);
         // 标签和输入框同一行：标签宽度按这语言自己的字量过，框宽跟着让出来，不会叠上去。
-        graphics.text(this.font, Lang.t("province.name.native"), this.labelX, this.zhBox.getY() + 5, COL_TEXT);
-        graphics.text(this.font, Lang.t("province.name.english"), this.labelX, this.enBox.getY() + 5, COL_TEXT);
+        graphics.drawString(this.font, Lang.t("province.name.native"), this.labelX, this.zhBox.getY() + 5, COL_TEXT);
+        graphics.drawString(this.font, Lang.t("province.name.english"), this.labelX, this.enBox.getY() + 5, COL_TEXT);
         Ui.boxValue(graphics, this.font, this.zhBox);
         Ui.boxValue(graphics, this.font, this.enBox);
 
@@ -294,7 +292,7 @@ public class ProvinceNameScreen extends Screen {
                 // 最后一格留给「自定义」：以前只有页脚一个 18×16 的加号，很容易被当成装饰。
                 boolean hover = Ui.inside(mouseX, mouseY, cx, cy, this.cellW, CELL_H);
                 graphics.fill(cx, cy, cx + this.cellW, cy + CELL_H, hover ? Ui.BTN_HOVER : Ui.BTN);
-                graphics.outline(cx, cy, this.cellW, CELL_H, COL_USER_EDGE);
+                graphics.renderOutline(cx, cy, this.cellW, CELL_H, COL_USER_EDGE);
                 Ui.scrollingText(graphics, this.font, "custom", Lang.t("province.name.custom"), mouseX, mouseY,
                         cx + 2, cy + 1, this.cellW - 4, CELL_H - 2, COL_USER_EDGE, false);
                 continue;
@@ -305,7 +303,7 @@ public class ProvinceNameScreen extends Screen {
             graphics.fill(cx, cy, cx + this.cellW, cy + CELL_H,
                     selected ? Ui.BTN_SELECTED : hover ? Ui.BTN_HOVER : Ui.BTN);
             boolean user = AdminLevels.isUser(name.key());
-            graphics.outline(cx, cy, this.cellW, CELL_H,
+            graphics.renderOutline(cx, cy, this.cellW, CELL_H,
                     selected ? 0xFF7FD4FF : user ? COL_USER_EDGE : COL_EDGE);
             String marquee = drawCellLabel(graphics, name, cx, cy, hover);
             if (marquee != null) {
@@ -322,15 +320,15 @@ public class ProvinceNameScreen extends Screen {
         Ui.button(graphics, this.font, mouseX, mouseY, langX(groupX), footerY, TOOL_W, TOOL_H,
                 toggleLabel(), false);
         Ui.button(graphics, this.font, mouseX, mouseY, groupX, footerY, pageW, TOOL_H, "◀", false);
-        graphics.centeredText(this.font, Lang.t("province.name.page", this.page + 1, pageCount()),
+        graphics.drawCenteredString(this.font, Lang.t("province.name.page", this.page + 1, pageCount()),
                 groupX + pageW + labelW / 2 + 4, footerY + 4, COL_TEXT);
         Ui.button(graphics, this.font, mouseX, mouseY, groupX + pageW + labelW + 8, footerY, pageW, TOOL_H, "▶", false);
 
         Ui.button(graphics, this.font, mouseX, mouseY, addX(), footerY, TOOL_W, TOOL_H, "+", false);
         boolean delHot = canDelete() && Ui.inside(mouseX, mouseY, delX(), footerY, TOOL_W, TOOL_H);
         graphics.fill(delX(), footerY, delX() + TOOL_W, footerY + TOOL_H, delHot ? Ui.BTN_HOVER : Ui.BTN);
-        graphics.outline(delX(), footerY, TOOL_W, TOOL_H, canDelete() ? COL_USER_EDGE : COL_EDGE);
-        graphics.centeredText(this.font, "-", delX() + TOOL_W / 2, footerY + 5, COL_TEXT);
+        graphics.renderOutline(delX(), footerY, TOOL_W, TOOL_H, canDelete() ? COL_USER_EDGE : COL_EDGE);
+        graphics.drawCenteredString(this.font, "-", delX() + TOOL_W / 2, footerY + 5, COL_TEXT);
 
         int step = colorStep();
         int cell = colorCell();
@@ -340,7 +338,7 @@ public class ProvinceNameScreen extends Screen {
             boolean selected = PALETTE[i] == this.color;
             boolean hover = Ui.inside(mouseX, mouseY, cx, colorY, cell, cell);
             graphics.fill(cx, colorY, cx + cell, colorY + cell, 0xFF000000 | PALETTE[i]);
-            graphics.outline(cx, colorY, cell, cell,
+            graphics.renderOutline(cx, colorY, cell, cell,
                     selected ? 0xFFFFFFFF : hover ? 0xFFAAAAAA : COL_EDGE);
         }
 
@@ -356,12 +354,10 @@ public class ProvinceNameScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != 0) {
-            return super.mouseClicked(event, doubleClick);
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) {
+            return super.mouseClicked(mouseX, mouseY, button);
         }
-        double mouseX = event.x();
-        double mouseY = event.y();
 
         List<AdminLevels.Name> all = levels();
         int from = this.page * PER_PAGE;
@@ -447,17 +443,17 @@ public class ProvinceNameScreen extends Screen {
             return true;
         }
 
-        return super.mouseClicked(event, doubleClick);
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        if (event.key() == 257 || event.key() == 335) {
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == 257 || keyCode == 335) {
             apply();
             onClose();
             return true;
         }
-        return super.keyPressed(event);
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     private void apply() {
@@ -486,7 +482,7 @@ public class ProvinceNameScreen extends Screen {
     @Override
     public void onClose() {
         if (this.parent != null) {
-            this.minecraft.setScreenAndShow(this.parent);
+            this.minecraft.setScreen(this.parent);
         } else {
             super.onClose();
         }

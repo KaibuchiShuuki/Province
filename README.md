@@ -11,16 +11,16 @@
 
 | 依赖 | 版本 |
 | --- | --- |
-| Minecraft | 26.2 |
+| Minecraft | 1.21.4 |
 | Fabric Loader | 0.19.3 以上 |
-| Java | 25 |
-| Fabric API | 26.2 线（0.157.0+26.2 上测过） |
-| Xaero's World Map | 1.39.0 以上（世界地图叠层和导出地图要用） |
-| Xaero's Minimap | 26.x 线（小地图叠层要用） |
+| Java | 21 |
+| Fabric API | 1.21.4 线（0.119.4+1.21.4 上测过） |
+| Xaero's World Map | 1.46.0（1.21.4 线；世界地图叠层和导出地图要用） |
+| Xaero's Minimap | 26.5.0（1.21.4 线；小地图叠层要用） |
 
 没装 Xaero 也能进游戏，只是地图上看不到区划，编辑模式也打不开。
 
-把 `Province-0.2.4+26.2.jar` 丢进 `.minecraft/mods`。文件名里 `+` 后面是**这个 jar 适配的 Minecraft 版本**（Fabric 模组的通用命名惯例）：下载页上会同时摆着各版本线的同名 jar，模组自己的版本号可能一样，挑跟自己的游戏版本对得上的那一个装。装错了会在启动时报错退出，不会静默跑成奇怪的行为。
+把 `Province-0.2.4+1.21.4.jar` 丢进 `.minecraft/mods`。文件名里 `+` 后面是**这个 jar 适配的 Minecraft 版本**（Fabric 模组的通用命名惯例）：下载页上会同时摆着各版本线的同名 jar，模组自己的版本号可能一样，挑跟自己的游戏版本对得上的那一个装。装错了会在启动时报错退出，不会静默跑成奇怪的行为。
 
 界面语言本体自带**简体中文**与**English**；想要繁體中文、Français、Русский、Español、日本語、한국어，再装一个 **Province Translation**（`ProvinceTranslation-0.2.4.0.jar`）：它只放文案、没有代码，跟本体一起丢进 `mods` 就行，一份能配所有 Minecraft 版本。
 
@@ -345,7 +345,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-产物是 `build/libs/Province-0.2.4+26.2.jar`。
+产物是 `build/libs/Province-0.2.4+1.21.4.jar`。
 
 版本号与 MC 版本都在 `gradle.properties` 里：`mod_version` 是模组自己的版本，`minecraft_version` 是适配的游戏版本，`build.gradle` 只负责把它们拼成 `Province-<mod_version>+<minecraft_version>.jar`。要出别的游戏版本的构建，改 `minecraft_version`（以及 `fabric_api_version` 那条对应的线）重编即可，产物名会自动跟着变。
 

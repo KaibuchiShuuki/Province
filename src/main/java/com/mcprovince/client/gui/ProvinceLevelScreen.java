@@ -29,7 +29,7 @@ public class ProvinceLevelScreen extends Screen {
     }
 
     public static void open(ProvinceNameScreen parent) {
-        net.minecraft.client.Minecraft.getInstance().setScreenAndShow(new ProvinceLevelScreen(parent));
+        net.minecraft.client.Minecraft.getInstance().setScreen(new ProvinceLevelScreen(parent));
     }
 
     @Override
@@ -73,9 +73,9 @@ public class ProvinceLevelScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+    public void render(net.minecraft.client.gui.GuiGraphics graphics,
             int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.render(graphics, mouseX, mouseY, partialTick);
         int boxW = Math.min(240, this.width - 40);
         int boxX = (this.width - boxW) / 2;
         Ui.scrollingText(graphics, this.font, "lvl:native", Lang.t("province.level.native"),
@@ -93,7 +93,7 @@ public class ProvinceLevelScreen extends Screen {
     @Override
     public void onClose() {
         if (this.parent != null) {
-            this.minecraft.setScreenAndShow(this.parent);
+            this.minecraft.setScreen(this.parent);
         } else {
             super.onClose();
         }

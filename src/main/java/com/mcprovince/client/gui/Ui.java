@@ -1,7 +1,7 @@
 package com.mcprovince.client.gui;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 
 /**
@@ -38,11 +38,11 @@ public final class Ui {
     }
 
     /** 画一个按钮：底色随 hover / selected 变，文字垂直居中。 */
-    public static void button(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY,
+    public static void button(GuiGraphics graphics, Font font, int mouseX, int mouseY,
             int x, int y, int w, int h, String label, boolean selected) {
         boolean hover = inside(mouseX, mouseY, x, y, w, h);
         graphics.fill(x, y, x + w, y + h, selected ? BTN_SELECTED : hover ? BTN_HOVER : BTN);
-        graphics.outline(x, y, w, h, selected ? EDGE_SELECTED : BTN);
+        graphics.renderOutline(x, y, w, h, selected ? EDGE_SELECTED : BTN);
         scrollingText(graphics, font, "button:" + label, label, mouseX, mouseY, x, y, w, h, TEXT, true);
     }
 
@@ -55,7 +55,7 @@ public final class Ui {
      *
      * @param center 放得下的时候是否水平居中（按钮 true，左对齐的标签 false）
      */
-    public static void scrollingText(GuiGraphicsExtractor graphics, Font font, String key, String text,
+    public static void scrollingText(GuiGraphics graphics, Font font, String key, String text,
             int mouseX, int mouseY, int x, int y, int w, int h, int color, boolean center) {
         if (text == null || text.isEmpty()) {
             return;
@@ -64,9 +64,9 @@ public final class Ui {
         int baseline = y + (h - font.lineHeight) / 2;
         if (textW <= w - 6) {
             if (center) {
-                graphics.centeredText(font, text, x + w / 2, baseline, color);
+                graphics.drawCenteredString(font, text, x + w / 2, baseline, color);
             } else {
-                graphics.text(font, text, x + 3, baseline, color);
+                graphics.drawString(font, text, x + 3, baseline, color);
             }
             return;
         }
@@ -74,7 +74,7 @@ public final class Ui {
         graphics.enableScissor(x + 2, y, x + w - 2, y + h);
         if (!inside(mouseX, mouseY, x, y, w, h)) {
             // 平时就露开头那一段，剩下的裁在框外——想看全名把鼠标停上去。
-            graphics.text(font, text, x + 3, baseline, color);
+            graphics.drawString(font, text, x + 3, baseline, color);
             graphics.disableScissor();
             return;
         }
@@ -86,9 +86,9 @@ public final class Ui {
         double span = textW + MARQUEE_GAP;
         double travelled = Math.max(0L, now - marqueeStart - MARQUEE_HOLD_MS) / 1000.0 * MARQUEE_SPEED;
         int offset = (int) Math.round(travelled % span);
-        graphics.text(font, text, x + 3 - offset, baseline, color);
+        graphics.drawString(font, text, x + 3 - offset, baseline, color);
         // 后一份紧跟在前一份后面：滚出去的同时下一份从右边接上，看着是连着的。
-        graphics.text(font, text, x + 3 - offset + (int) Math.round(span), baseline, color);
+        graphics.drawString(font, text, x + 3 - offset + (int) Math.round(span), baseline, color);
         graphics.disableScissor();
     }
 
@@ -105,11 +105,11 @@ public final class Ui {
     }
 
     /** 用纯白画输入框当前的值，超宽的部分按原版的规则截断。 */
-    public static void boxValue(GuiGraphicsExtractor graphics, Font font, EditBox box) {
+    public static void boxValue(GuiGraphics graphics, Font font, EditBox box) {
         if (box == null || box.getValue().isEmpty()) {
             return;
         }
-        graphics.text(font, font.plainSubstrByWidth(box.getValue(), box.getInnerWidth()),
+        graphics.drawString(font, font.plainSubstrByWidth(box.getValue(), box.getInnerWidth()),
                 box.getX() + 4, box.getY() + (box.getHeight() - 8) / 2, TEXT);
     }
 }

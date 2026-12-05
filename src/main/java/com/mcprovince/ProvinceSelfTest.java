@@ -28,6 +28,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.slf4j.Logger;
 
 import java.awt.Color;
+import java.io.File;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -153,7 +154,9 @@ public final class ProvinceSelfTest {
         }
         if (autoWorldStage == 2 && autoWorldTicks == 260) {
             McProvince.LOGGER.info("[autoworld] 截图");
-            Screenshot.grab(minecraft, false);
+            File shotDir = new File(minecraft.gameDirectory, "screenshots");
+            shotDir.mkdirs();
+            Screenshot.grab(new File(shotDir, "autoworld-" + System.currentTimeMillis() + ".png"), minecraft.getMainRenderTarget(), c -> { });
             autoWorldStage = 3;
         }
         if (autoWorldStage == 3 && autoWorldTicks > 340) {

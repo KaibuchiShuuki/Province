@@ -4,11 +4,9 @@ import com.mcprovince.core.Lang;
 
 import com.mcprovince.client.MapExporter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -58,7 +56,7 @@ public class ProvinceExportRangeScreen extends Screen {
 
     /** 从地图界面打开；默认值就是当前屏幕上看得见的那一块，改两个角就行。 */
     public static void open(Screen parent) {
-        Minecraft.getInstance().setScreenAndShow(new ProvinceExportRangeScreen(parent));
+        Minecraft.getInstance().setScreen(new ProvinceExportRangeScreen(parent));
     }
 
     @Override
@@ -90,17 +88,17 @@ public class ProvinceExportRangeScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, this.width, this.height, 0xB0000000);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
 
         graphics.fill(this.panelLeft - PANEL_PAD, PANEL_TOP,
                 this.panelLeft + this.panelW + PANEL_PAD, PANEL_BOTTOM, COL_PANEL);
-        graphics.outline(this.panelLeft - PANEL_PAD, PANEL_TOP,
+        graphics.renderOutline(this.panelLeft - PANEL_PAD, PANEL_TOP,
                 this.panelW + PANEL_PAD * 2, PANEL_BOTTOM - PANEL_TOP, COL_EDGE);
 
         int headW = this.panelW + PANEL_PAD * 2;
@@ -116,10 +114,10 @@ public class ProvinceExportRangeScreen extends Screen {
         int x2 = this.panelLeft + this.panelW - this.fieldW;
         int labelTop1 = ROW1 - LABEL_GAP;
         int labelTop2 = ROW2 - LABEL_GAP;
-        graphics.text(this.font, "X1", x1, labelTop1, COL_TEXT);
-        graphics.text(this.font, "X2", x2, labelTop1, COL_TEXT);
-        graphics.text(this.font, "Z1", x1, labelTop2, COL_TEXT);
-        graphics.text(this.font, "Z2", x2, labelTop2, COL_TEXT);
+        graphics.drawString(this.font, "X1", x1, labelTop1, COL_TEXT);
+        graphics.drawString(this.font, "X2", x2, labelTop1, COL_TEXT);
+        graphics.drawString(this.font, "Z1", x1, labelTop2, COL_TEXT);
+        graphics.drawString(this.font, "Z2", x2, labelTop2, COL_TEXT);
         Ui.boxValue(graphics, this.font, this.x1Box);
         Ui.boxValue(graphics, this.font, this.x2Box);
         Ui.boxValue(graphics, this.font, this.z1Box);
@@ -145,12 +143,10 @@ public class ProvinceExportRangeScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != 0) {
-            return super.mouseClicked(event, doubleClick);
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) {
+            return super.mouseClicked(mouseX, mouseY, button);
         }
-        double mouseX = event.x();
-        double mouseY = event.y();
         if (Ui.inside(mouseX, mouseY, okX(), BUTTON_Y, BUTTON_W, BUTTON_H)) {
             confirm();
             return true;
@@ -159,16 +155,16 @@ public class ProvinceExportRangeScreen extends Screen {
             onClose();
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        if (event.key() == 257 || event.key() == 335) {
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == 257 || keyCode == 335) {
             confirm();
             return true;
         }
-        return super.keyPressed(event);
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     private void confirm() {
@@ -207,7 +203,7 @@ public class ProvinceExportRangeScreen extends Screen {
     @Override
     public void onClose() {
         if (this.parent != null) {
-            this.minecraft.setScreenAndShow(this.parent);
+            this.minecraft.setScreen(this.parent);
         } else {
             super.onClose();
         }

@@ -12,7 +12,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
@@ -57,8 +57,8 @@ public final class PixelFont {
     /** 找不到字形时占位的推进量。 */
     private static final float MISSING_ADVANCE = 4.0f;
 
-    private static final Identifier ASCII_TEXTURE = Identifier.withDefaultNamespace("textures/font/ascii.png");
-    private static final Identifier UNIFONT_ARCHIVE = Identifier.withDefaultNamespace("font/unifont.zip");
+    private static final ResourceLocation ASCII_TEXTURE = ResourceLocation.withDefaultNamespace("textures/font/ascii.png");
+    private static final ResourceLocation UNIFONT_ARCHIVE = ResourceLocation.withDefaultNamespace("font/unifont.zip");
 
     /**
      * unifont.json 里 unihex provider（hex_file = minecraft:font/unifont.zip）的 size_overrides，按 json 顺序。
@@ -422,10 +422,7 @@ public final class PixelFont {
         }
         int[] meta = unifontReady ? hexIndex.get(codepoint) : null;
         if (meta != null && decodeUnifont(codepoint, meta, masks, size)) {
-            // 推进量取字形单元的宽度（8 = 半角、16 = 全角），与 Font 的口径一致。
-            // 不能拿墨迹宽度算：汉字墨迹常常只有 14~15 个位图像素，按它推进会让每个字都往前
-            // 多吃掉一截，一行中文很快糊成一片。
-            int width = meta[1];
+            int width = size[1] - size[0] + 1;
             return width / (float) OVERSAMPLE + 1.0f;
         }
         return 0.0f;
@@ -466,7 +463,7 @@ public final class PixelFont {
                     }
                 }
             }
-            return bitWidth / (float) OVERSAMPLE + 1.0f;
+            return width / (float) OVERSAMPLE + 1.0f;
         }
         if (codepoint != '?') {
             return drawGlyph(graphics, '?', x, y, scale, masks, size);

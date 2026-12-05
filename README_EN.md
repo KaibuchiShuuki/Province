@@ -11,16 +11,16 @@ Fully client-side: nothing is sent to the server, and nothing is written into ch
 
 | Requirement | Version |
 | --- | --- |
-| Minecraft | 26.2 |
+| Minecraft | 1.21.4 |
 | Fabric Loader | 0.19.3 or newer |
-| Java | 25 |
-| Fabric API | the 26.2 line (tested on 0.157.0+26.2) |
-| Xaero's World Map | 1.39.0 or newer (world map overlay and map export) |
-| Xaero's Minimap | the 26.x line (minimap overlay) |
+| Java | 21 |
+| Fabric API | the 1.21.4 line (tested on 0.119.4+1.21.4) |
+| Xaero's World Map | 1.46.0 (the 1.21.4 line; world map overlay and map export) |
+| Xaero's Minimap | 26.5.0 (the 1.21.4 line; minimap overlay) |
 
 Xaero is optional to launch the game. Without it you simply won't see regions on the map, and the editor won't open.
 
-Drop `Province-0.2.4+26.2.jar` into `.minecraft/mods`. The part after `+` is **the Minecraft version this jar is built for** (the usual Fabric convention). The download page carries one jar per game line while the mod's own version number stays the same, so pick the one that matches your game. Installing the wrong one stops the game at startup instead of quietly misbehaving.
+Drop `Province-0.2.4+1.21.4.jar` into `.minecraft/mods`. The part after `+` is **the Minecraft version this jar is built for** (the usual Fabric convention). The download page carries one jar per game line while the mod's own version number stays the same, so pick the one that matches your game. Installing the wrong one stops the game at startup instead of quietly misbehaving.
 
 The mod ships with **简体中文** and **English**. For 繁體中文, Français, Русский, Español, 日本語 or 한국어, add **Province Translation** (`ProvinceTranslation-0.2.4.0.jar`). It contains text only, no code: drop it in `mods` next to the main mod, one file covers every Minecraft version.
 
@@ -345,7 +345,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-The result is `build/libs/Province-0.2.4+26.2.jar`.
+The result is `build/libs/Province-0.2.4+1.21.4.jar`.
 
 The version numbers and the MC version live in `gradle.properties`: `mod_version` is the mod's own version and `minecraft_version` is the game version it targets; `build.gradle` only joins them into `Province-<mod_version>+<minecraft_version>.jar`. To build for another game version, change `minecraft_version` (and the matching `fabric_api_version`) and rebuild; the jar name follows automatically.
 
