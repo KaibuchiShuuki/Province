@@ -448,7 +448,7 @@ public final class ProvinceMapOverlay {
     public static boolean onMousePressed(double mouseX, double mouseY, int button, int guiWidth, int guiHeight,
             double cameraX, double cameraZ, double scale, double screenScale,
             double windowWidth, double windowHeight) {
-        if (button != 0) {
+        if (!isLeftButton(button)) {
             return false;
         }
         // 编辑模式只剩快捷键一个入口（默认 P，见 ProvinceKeys），地图上不放按钮了。
@@ -470,11 +470,23 @@ public final class ProvinceMapOverlay {
     }
 
     public static boolean onMouseReleased(int button) {
-        if (button != 0 || !ProvinceEditor.isActive()) {
+        if (!isLeftButton(button) || !ProvinceEditor.isActive()) {
             return false;
         }
         ProvinceEditor.onRelease();
         return true;
+    }
+
+    /**
+     * 这个 {@code button} 来自 {@code MouseButtonInfo.button()}，而 26.3 起它换成了
+     * {@link InputConstants#MOUSE_BUTTON_LEFT}（左键 = 1、中 2、右 3）那套编号，不是 GLFW 的 0/1/2
+     * （26.1.2 / 26.2 还是 GLFW 的 0，那两条线照旧写 {@code button != 0}）。
+     * 写成 {@code button != 0} 会让左键永远匹配不上，点击直接穿过面板落到地图上——
+     * 0.2.3 修过一次，0.2.4 又改回去了，所以挪到这里只留一处判断。
+     * 同时认 GLFW 的 0，是为了别的调用点（例如以后接 ScreenEvent）传 GLFW 编号时也能用。
+     */
+    public static boolean isLeftButton(int button) {
+        return button == InputConstants.MOUSE_BUTTON_LEFT || button == 0;
     }
 
     private static void sampleDrag(double mouseX, double mouseY, XaeroMapProjection projection) {

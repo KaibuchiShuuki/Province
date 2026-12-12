@@ -6,6 +6,7 @@ import com.mcprovince.client.ProvinceClient;
 import com.mcprovince.client.ProvinceEditor;
 import com.mcprovince.client.ProvinceSettings;
 import com.mcprovince.client.render.MinimapProjection;
+import com.mcprovince.client.render.ProvinceMapOverlay;
 import com.mcprovince.client.render.ProvinceRenderer;
 import com.mcprovince.core.AdminLevels;
 import com.mcprovince.core.BlockSnap;
@@ -25,6 +26,7 @@ import com.mcprovince.edit.EditTool;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.nbt.CompoundTag;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.slf4j.Logger;
 
 import java.awt.Color;
@@ -1004,6 +1006,25 @@ public final class ProvinceSelfTest {
         ProvinceEditor.setActive(true);
         check(ProvinceEditor.isActive(), "editor turns active");
         check(ProvinceEditor.session() == null, "turning active does not open a session yet");
+
+        // 26.3 的 MouseButtonInfo 给的是 InputConstants 编号（左键 = 1），不是 GLFW 的 0。
+        // 0.2.3 在这里修过一次，0.2.4 又从 26.2 抄回 button != 0，于是面板上的点击
+        // 全部穿透到下面的世界地图（issue #6）。这条用例把判断钉死在这里。
+        check(ProvinceMapOverlay.isLeftButton(InputConstants.MOUSE_BUTTON_LEFT),
+                "左键要按 InputConstants 编号认（左键 = " + InputConstants.MOUSE_BUTTON_LEFT + "）");
+        check(!ProvinceMapOverlay.isLeftButton(InputConstants.MOUSE_BUTTON_RIGHT),
+                "右键不能被当成左键");
+
+        // 编辑模式开着的时候，左键落在地图上必须被叠层吃掉（左上角 1,1 不在面板里，
+        // 走的是画笔那条路），否则点击会直接穿透给下面的 Xaero 世界地图。
+        check(ProvinceMapOverlay.onMousePressed(1.0, 1.0, InputConstants.MOUSE_BUTTON_LEFT,
+                854, 480, 0.0, 0.0, 0.05, 1.0, 854, 480),
+                "编辑模式下左键要被吃掉，不能穿透到地图");
+        check(!ProvinceMapOverlay.onMousePressed(1.0, 1.0, InputConstants.MOUSE_BUTTON_RIGHT,
+                854, 480, 0.0, 0.0, 0.05, 1.0, 854, 480),
+                "编辑模式下右键仍然交给地图（地图靠它拖动）");
+        check(ProvinceMapOverlay.onMouseReleased(InputConstants.MOUSE_BUTTON_LEFT),
+                "左键松手也要被吃掉，和按下成对");
 
         // 没选中任何区划时落笔只会得到一句提示，不会凭空建东西。
         int before = ProvinceClient.data().store().size();
