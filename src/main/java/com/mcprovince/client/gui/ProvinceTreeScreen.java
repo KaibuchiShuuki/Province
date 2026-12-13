@@ -327,7 +327,7 @@ public class ProvinceTreeScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != 0) {
+        if (!MouseButtons.isLeft(event)) {
             return super.mouseClicked(event, doubleClick);
         }
         double mouseX = event.x();
@@ -405,11 +405,11 @@ public class ProvinceTreeScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (this.dragIndex >= 0 && event.button() == 0) {
+        if (this.dragIndex >= 0 && MouseButtons.isLeft(event)) {
             dragTo(event.y());
             return true;
         }
-        if (this.view.dragging() && event.button() == 0) {
+        if (this.view.dragging() && MouseButtons.isLeft(event)) {
             this.view.dragTo(event.y());
             return true;
         }
@@ -418,6 +418,10 @@ public class ProvinceTreeScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        // 松手只收左键：右键的按下根本没被这一屏接过，别在它松手时把拖动状态清掉。
+        if (!MouseButtons.isLeft(event)) {
+            return super.mouseReleased(event);
+        }
         if (this.dragIndex >= 0) {
             this.dragIndex = -1;
             return true;

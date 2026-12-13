@@ -146,7 +146,7 @@ public class ProvinceExportRangeScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != 0) {
+        if (!MouseButtons.isLeft(event)) {
             return super.mouseClicked(event, doubleClick);
         }
         double mouseX = event.x();

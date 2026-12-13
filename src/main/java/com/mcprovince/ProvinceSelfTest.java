@@ -25,6 +25,7 @@ import com.mcprovince.edit.EditSession;
 import com.mcprovince.edit.EditTool;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.nbt.CompoundTag;
 import com.mojang.blaze3d.platform.InputConstants;
 import org.slf4j.Logger;
@@ -1014,6 +1015,14 @@ public final class ProvinceSelfTest {
                 "左键要按 InputConstants 编号认（左键 = " + InputConstants.MOUSE_BUTTON_LEFT + "）");
         check(!ProvinceMapOverlay.isLeftButton(InputConstants.MOUSE_BUTTON_RIGHT),
                 "右键不能被当成左键");
+        // 界面层（树状图 / 设置 / 改名 / 导出）走同一个判定：任何一处漏了，那个界面的
+        // 左键就会整片穿到地图上。构建里还有 checkMouseButtons 扫源码兜底。
+        check(com.mcprovince.client.gui.MouseButtons.isLeft(InputConstants.MOUSE_BUTTON_LEFT),
+                "界面层也要认 InputConstants 的左键");
+        check(com.mcprovince.client.gui.MouseButtons.isLeft(0),
+                "GLFW 的 0 也认，26.1.2 / 26.2 那几条线共用同一份源码");
+        check(!com.mcprovince.client.gui.MouseButtons.isLeft(InputConstants.MOUSE_BUTTON_RIGHT),
+                "界面层的右键不能被当成左键");
 
         // 编辑模式开着的时候，左键落在地图上必须被叠层吃掉（左上角 1,1 不在面板里，
         // 走的是画笔那条路），否则点击会直接穿透给下面的 Xaero 世界地图。
@@ -1046,6 +1055,38 @@ public final class ProvinceSelfTest {
         // 新块勾不勾，跟其它块一个规矩（看设置里正在显示第几级），不是一律打勾。
         check(created.visible() == (created.tier() == ProvinceSettings.get().shownTier),
                 "a new province follows the shown tier instead of always being visible");
+
+        // 树状图那一屏自己的鼠标入口：左键点行首的勾选框，必须被这一屏吃掉、并且真的翻转显示。
+        // 0.2.4.1 只修了地图面板，树状图仍然拿着 GLFW 的 0 去比 InputConstants 的 1，
+        // 于是整屏左键都交给 super（用户看到的就是「穿透」）。这条用例盯着这一屏。
+        try {
+            com.mcprovince.client.gui.ProvinceTreeScreen tree =
+                    new com.mcprovince.client.gui.ProvinceTreeScreen(null);
+            // 不走 Screen.init(int,int)：那条路会碰 Minecraft.getNarrator()，而自检跑在
+            // 窗口刚建好、叙述器还没初始化的时刻，会 NPE。直接给宽高再调这一屏自己的 init()。
+            tree.width = 854;
+            tree.height = 480;
+            java.lang.reflect.Method init =
+                    com.mcprovince.client.gui.ProvinceTreeScreen.class.getDeclaredMethod("init");
+            init.setAccessible(true);
+            init.invoke(tree);
+            // init() 里 panelW = min(width-24, 620) = 620、panelX = 117、panelY = 28，
+            // 第一行从 panelY+PAD 开始，勾选框宽 14——(129, 40) 正落在勾选框里。
+            boolean beforeVisible = ProvinceEditor.store().byId(created.id()).visible();
+            boolean consumed = tree.mouseClicked(new MouseButtonEvent(129, 40,
+                    new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+            check(consumed, "树状图左键点勾选框要被这一屏吃掉，不能交给 super");
+            check(ProvinceEditor.store().byId(created.id()).visible() != beforeVisible,
+                    "勾选框点下去要真的翻转显示");
+            boolean rightConsumed = tree.mouseClicked(new MouseButtonEvent(129, 40,
+                    new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0)), false);
+            check(!rightConsumed, "树状图的右键仍然交给下面（和地图面板一致）");
+            if (ProvinceEditor.store().byId(created.id()).visible() != beforeVisible) {
+                ProvinceEditor.toggleVisible(created.id());
+            }
+        } catch (Throwable error) {
+            check(false, "树状图点击用例抛了 " + error);
+        }
 
         ProvinceEditor.setTool(EditTool.SELECT_RECT);
         ProvinceEditor.onPress(0, 0);

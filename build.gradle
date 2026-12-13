@@ -49,3 +49,36 @@ java {
         languageVersion = JavaLanguageVersion.of(25)
     }
 }
+
+// 26.3 把鼠标按键编号从 GLFW 的 0/1/2 换成了 InputConstants 的 1/2/3。
+// 界面里只要还有一处 event.button() != 0，那个界面的左键就会整片穿透到下面的地图
+// （0.2.4 就是这么把 0.2.3 的修复弄丢的，issue #6）。判定统一走
+// com.mcprovince.client.gui.MouseButtons，这个任务把回归挡在构建阶段。
+tasks.register('checkMouseButtons') {
+    description = '界面源码里禁止用 GLFW 的 0 判左键。'
+    group = 'verification'
+    def sources = fileTree('src/main/java') { include '**/*.java' }
+    inputs.files(sources)
+    doLast {
+        def bad = []
+        sources.each { file ->
+            if (file.name == 'MouseButtons.java') {
+                return
+            }
+            file.eachLine { line, number ->
+                if (line ==~ /.*\.button\(\)\s*[!=]=\s*0.*/) {
+                    bad << "${file.name}:${number}: ${line.trim()}"
+                }
+            }
+        }
+        if (!bad.isEmpty()) {
+            throw new GradleException(
+                    '这些地方还在用 GLFW 的 0 判左键（26.3 起左键是 InputConstants 的 1），' +
+                            '改走 MouseButtons.isLeft(...)：\n' + bad.join('\n'))
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'checkMouseButtons'
+}

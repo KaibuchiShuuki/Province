@@ -481,12 +481,11 @@ public final class ProvinceMapOverlay {
      * 这个 {@code button} 来自 {@code MouseButtonInfo.button()}，而 26.3 起它换成了
      * {@link InputConstants#MOUSE_BUTTON_LEFT}（左键 = 1、中 2、右 3）那套编号，不是 GLFW 的 0/1/2
      * （26.1.2 / 26.2 还是 GLFW 的 0，那两条线照旧写 {@code button != 0}）。
-     * 写成 {@code button != 0} 会让左键永远匹配不上，点击直接穿过面板落到地图上——
-     * 0.2.3 修过一次，0.2.4 又改回去了，所以挪到这里只留一处判断。
-     * 同时认 GLFW 的 0，是为了别的调用点（例如以后接 ScreenEvent）传 GLFW 编号时也能用。
+     * 判定只剩 {@link com.mcprovince.client.gui.MouseButtons} 一处——界面层那几个
+     * {@code Province*Screen} 也走同一个入口，别再在这里或那里各写一份。
      */
     public static boolean isLeftButton(int button) {
-        return button == InputConstants.MOUSE_BUTTON_LEFT || button == 0;
+        return com.mcprovince.client.gui.MouseButtons.isLeft(button);
     }
 
     private static void sampleDrag(double mouseX, double mouseY, XaeroMapProjection projection) {

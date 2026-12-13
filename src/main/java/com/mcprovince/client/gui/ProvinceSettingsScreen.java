@@ -608,6 +608,11 @@ public class ProvinceSettingsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        // 和其它几屏一样：只吃左键，右键仍然交给下面（地图靠它拖动）。
+        // 这一屏原来连右键也当左键用，点「完成」时右键会误关窗口。
+        if (!MouseButtons.isLeft(event)) {
+            return super.mouseClicked(event, doubleClick);
+        }
         double mx = event.x();
         double my = event.y();
         if (mx >= left + panelW / 2 - 40 && mx < left + panelW / 2 + 40 && my >= doneY && my < doneY + 20) {
@@ -669,11 +674,11 @@ public class ProvinceSettingsScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (this.sliding != null && event.button() == 0) {
+        if (this.sliding != null && MouseButtons.isLeft(event)) {
             slide(this.sliding, event.x());
             return true;
         }
-        if (this.view.dragging() && event.button() == 0) {
+        if (this.view.dragging() && MouseButtons.isLeft(event)) {
             this.view.dragTo(event.y());
             return true;
         }
@@ -682,6 +687,9 @@ public class ProvinceSettingsScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (!MouseButtons.isLeft(event)) {
+            return super.mouseReleased(event);
+        }
         if (this.sliding != null) {
             this.sliding = null;
             return true;
