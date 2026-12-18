@@ -1,26 +1,7 @@
-﻿# Gradle
-.gradle/
-build/
-
-# Minecraft dev run directory
-run/
-
-# IDE
-.idea/
-*.iml
-.vscode/
-.eclipse/
-.settings/
-.classpath
-.project
-
-# Local scratch / reference dumps
-_refs/
-.tmp/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
+**/.gradle/
+**/build/
+**/run/
+**/_refs/
+**/logs/
 *.log
+*.bak
