@@ -9,7 +9,7 @@ import com.mcprovince.core.Language;
 import com.mcprovince.core.NameFormat;
 import com.mcprovince.core.Province;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -154,6 +154,14 @@ public class ProvinceSettingsScreen extends Screen {
         return (value > 0 ? "+" : "") + value;
     }
 
+    private static int adjustWater(int n, int direction) {
+        int scale = 1;
+        int value = direction < 0 ? n - 1 : n;
+        while (value >= 10) { value /= 10; scale *= 10; }
+        if (direction > 0 && n >= 1_000_000_000) return 1_000_000_000;
+        return clamp(n + scale * direction, 0, 1_000_000_000);
+    }
+
     private void buildRows() {
         ProvinceSettings s = ProvinceSettings.get();
         rows.clear();
@@ -194,6 +202,12 @@ public class ProvinceSettingsScreen extends Screen {
         rows.add(number(Lang.t("province.settings.border_width"), s.borderWidth,
                 () -> s.borderWidth = clamp(s.borderWidth - 1, 1, 8),
                 () -> s.borderWidth = clamp(s.borderWidth + 1, 1, 8)));
+
+        rows.add(head(Lang.t("province.water.action")));
+        rows.add(number(Lang.t("province.water.threshold"), s.waterThreshold,
+                () -> s.waterThreshold = adjustWater(s.waterThreshold, -1),
+                () -> s.waterThreshold = adjustWater(s.waterThreshold, 1)));
+        rows.add(note(Lang.t("province.water.rule")));
 
         rows.add(head(Lang.t("province.settings.section.export")));
         rows.add(toggle(Lang.t("province.settings.export_provinces"), s.exportWithProvinces,
@@ -423,10 +437,10 @@ public class ProvinceSettingsScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         layout();
         graphics.fill(left - 2, top - 2, left + panelW + 2, top + panelH + 2, BG);
-        graphics.outline(left - 2, top - 2, panelW + 4, panelH + 4, 0xFF3A4756);
+        graphics.renderOutline(left - 2, top - 2, panelW + 4, panelH + 4, 0xFF3A4756);
         String head = this.title.getString();
         Ui.scrollingText(graphics, this.font, "head:" + head, head, mouseX, mouseY,
                 left + PAD, top + 4, panelW - PAD * 2, this.font.lineHeight, TEXT_HEAD, true);
@@ -491,8 +505,8 @@ public class ProvinceSettingsScreen extends Screen {
             boolean incHover = mouseX >= incX && mouseX < incX + 22 && mouseY >= cellTop && mouseY < cellBottom;
             graphics.fill(decX, cellTop, decX + 22, cellBottom, decHover ? BTN_HOVER : BTN);
             graphics.fill(incX, cellTop, incX + 22, cellBottom, incHover ? BTN_HOVER : BTN);
-            graphics.centeredText(this.font, "◀", decX + 11, textY, TEXT);
-            graphics.centeredText(this.font, "▶", incX + 11, textY, TEXT);
+            graphics.drawCenteredString(this.font, "◀", decX + 11, textY, TEXT);
+            graphics.drawCenteredString(this.font, "▶", incX + 11, textY, TEXT);
 
             Ui.scrollingText(graphics, this.font, "val:" + row.label(), row.value(), mouseX, mouseY,
                     decX + 24, textY, incX - decX - 26, this.font.lineHeight, TEXT, true);
@@ -519,13 +533,13 @@ public class ProvinceSettingsScreen extends Screen {
         return left + 5;
     }
 
-    private void drawHelpButton(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int index) {
+    private void drawHelpButton(GuiGraphics graphics, int mouseX, int mouseY, int index) {
         int y = cellTop(index) + 2;
         boolean hot = Ui.inside(mouseX, mouseY, helpX(), y, 12, 12);
         boolean lit = hot || this.languageHelpPinned;
         graphics.fill(helpX(), y, helpX() + 12, y + 12, lit ? BTN_HOVER : BTN);
-        graphics.outline(helpX(), y, 12, 12, lit ? Ui.EDGE_SELECTED : BTN);
-        graphics.centeredText(this.font, "?", helpX() + 6, y + 2, TEXT);
+        graphics.renderOutline(helpX(), y, 12, 12, lit ? Ui.EDGE_SELECTED : BTN);
+        graphics.drawCenteredString(this.font, "?", helpX() + 6, y + 2, TEXT);
     }
 
     /**
@@ -534,7 +548,7 @@ public class ProvinceSettingsScreen extends Screen {
      * <p>不挂原版 tooltip——它会跑到鼠标底下挡住按钮，而且这里要的是固定几行、
      * 两种语言都露出来的说明，自绘反而干净。</p>
      */
-    private void drawLanguageHelp(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    private void drawLanguageHelp(GuiGraphics graphics, int mouseX, int mouseY) {
         if (!showLanguageHelp() || this.languageRow < 0) {
             return;
         }
@@ -563,19 +577,19 @@ public class ProvinceSettingsScreen extends Screen {
             y = Math.max(4, rowTop - 3 - boxH);
         }
         graphics.fill(x, y, x + boxW, y + boxH, TOOLTIP_BG);
-        graphics.outline(x, y, boxW, boxH, TOOLTIP_EDGE);
+        graphics.renderOutline(x, y, boxW, boxH, TOOLTIP_EDGE);
 
         int textY = y + PAD - 1;
         for (String line : zh) {
-            graphics.text(this.font, line, x + PAD, textY, TEXT);
+            graphics.drawString(this.font, line, x + PAD, textY, TEXT);
             textY += lineH;
         }
         for (String line : en) {
-            graphics.text(this.font, line, x + PAD, textY, TEXT);
+            graphics.drawString(this.font, line, x + PAD, textY, TEXT);
             textY += lineH;
         }
         for (String line : url) {
-            graphics.text(this.font, line, x + PAD, textY, TEXT_ACCENT);
+            graphics.drawString(this.font, line, x + PAD, textY, TEXT_ACCENT);
             textY += lineH;
         }
     }
@@ -608,11 +622,6 @@ public class ProvinceSettingsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        // 和其它几屏一样：只吃左键，右键仍然交给下面（地图靠它拖动）。
-        // 这一屏原来连右键也当左键用，点「完成」时右键会误关窗口。
-        if (!MouseButtons.isLeft(event)) {
-            return super.mouseClicked(event, doubleClick);
-        }
         double mx = event.x();
         double my = event.y();
         if (mx >= left + panelW / 2 - 40 && mx < left + panelW / 2 + 40 && my >= doneY && my < doneY + 20) {
@@ -674,11 +683,11 @@ public class ProvinceSettingsScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (this.sliding != null && MouseButtons.isLeft(event)) {
+        if (this.sliding != null && event.button() == 0) {
             slide(this.sliding, event.x());
             return true;
         }
-        if (this.view.dragging() && MouseButtons.isLeft(event)) {
+        if (this.view.dragging() && event.button() == 0) {
             this.view.dragTo(event.y());
             return true;
         }
@@ -687,9 +696,6 @@ public class ProvinceSettingsScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (!MouseButtons.isLeft(event)) {
-            return super.mouseReleased(event);
-        }
         if (this.sliding != null) {
             this.sliding = null;
             return true;

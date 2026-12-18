@@ -4,7 +4,7 @@ import com.mcprovince.core.Lang;
 
 import com.mcprovince.client.MapExporter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -90,17 +90,17 @@ public class ProvinceExportRangeScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, this.width, this.height, 0xB0000000);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
 
         graphics.fill(this.panelLeft - PANEL_PAD, PANEL_TOP,
                 this.panelLeft + this.panelW + PANEL_PAD, PANEL_BOTTOM, COL_PANEL);
-        graphics.outline(this.panelLeft - PANEL_PAD, PANEL_TOP,
+        graphics.renderOutline(this.panelLeft - PANEL_PAD, PANEL_TOP,
                 this.panelW + PANEL_PAD * 2, PANEL_BOTTOM - PANEL_TOP, COL_EDGE);
 
         int headW = this.panelW + PANEL_PAD * 2;
@@ -116,10 +116,10 @@ public class ProvinceExportRangeScreen extends Screen {
         int x2 = this.panelLeft + this.panelW - this.fieldW;
         int labelTop1 = ROW1 - LABEL_GAP;
         int labelTop2 = ROW2 - LABEL_GAP;
-        graphics.text(this.font, "X1", x1, labelTop1, COL_TEXT);
-        graphics.text(this.font, "X2", x2, labelTop1, COL_TEXT);
-        graphics.text(this.font, "Z1", x1, labelTop2, COL_TEXT);
-        graphics.text(this.font, "Z2", x2, labelTop2, COL_TEXT);
+        graphics.drawString(this.font, "X1", x1, labelTop1, COL_TEXT);
+        graphics.drawString(this.font, "X2", x2, labelTop1, COL_TEXT);
+        graphics.drawString(this.font, "Z1", x1, labelTop2, COL_TEXT);
+        graphics.drawString(this.font, "Z2", x2, labelTop2, COL_TEXT);
         Ui.boxValue(graphics, this.font, this.x1Box);
         Ui.boxValue(graphics, this.font, this.x2Box);
         Ui.boxValue(graphics, this.font, this.z1Box);
@@ -146,7 +146,7 @@ public class ProvinceExportRangeScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (!MouseButtons.isLeft(event)) {
+        if (event.button() != 0) {
             return super.mouseClicked(event, doubleClick);
         }
         double mouseX = event.x();
