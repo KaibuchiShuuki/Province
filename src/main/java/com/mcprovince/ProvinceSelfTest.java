@@ -6,6 +6,7 @@ import com.mcprovince.client.ProvinceClient;
 import com.mcprovince.client.ProvinceEditor;
 import com.mcprovince.client.ProvinceSettings;
 import com.mcprovince.client.render.MinimapProjection;
+import com.mcprovince.client.render.ProvinceMapOverlay;
 import com.mcprovince.client.render.ProvinceRenderer;
 import com.mcprovince.core.AdminLevels;
 import com.mcprovince.core.BlockSnap;
@@ -394,7 +395,7 @@ public final class ProvinceSelfTest {
         ProvinceRenderer.Sink sink = (x0, y0, x1, y1, argb) -> {
             calls[0]++;
             int top = Math.max(0, y0);
-            int bottom = Math.min(rowPainted.length - 1, y1);
+            int bottom = Math.min(rowPainted.length - 1, y1 - 1);
             for (int y = top; y <= bottom; y++) {
                 rowPainted[y] = true;
             }
@@ -410,7 +411,7 @@ public final class ProvinceSelfTest {
             }
         }
         check(gaps == 0, "填充不漏横条，漏了 " + gaps + " 行");
-        check(calls[0] >= 8, "填充真的画了东西，提交了 " + calls[0] + " 条命令");
+        check(calls[0] >= 1 && rowPainted[0] && rowPainted[24] && !rowPainted[28], "填充真的画了东西，提交了 " + calls[0] + " 条命令");
 
         // 放大到区划盖住整个屏幕：右边界落在裁剪框外。要是投影时把它连左右一起裁掉，
         // 框里就只剩一条边、配不出交点，整块一条都不填。
@@ -453,7 +454,13 @@ public final class ProvinceSelfTest {
         }
         check(wideGaps == 0, "区划盖满整个屏幕时也不漏横条，漏了 " + wideGaps + " 行");
 
-        // 「智能降低渲染精度」开关：关掉就不许再有横跨多行的填充条。
+        // 「智能降低渲染精度」开关：关掉时每一行都要盖到，开着时允许隔行采样。
+        boolean[] exactRows = new boolean[24];
+        ProvinceRenderer.Sink exactSink = (x0, y0, x1, y1, argb) -> {
+            for (int y = Math.max(0, y0); y < Math.min(exactRows.length, y1); y++) {
+                exactRows[y] = true;
+            }
+        };
         int[] tallBands = new int[1];
         ProvinceRenderer.Projection tiny = new ProvinceRenderer.Projection() {
             @Override
@@ -482,8 +489,14 @@ public final class ProvinceSelfTest {
             }
         };
         VectorShape wide = VectorShape.ofRect(0, 0, 400, 400);
-        ProvinceRenderer.fillShape(tallSink, tiny, wide, 0xFFFFFFFF, -50.0, -50.0, 50.0, 50.0, false);
-        check(tallBands[0] == 0, "关掉智能降精度后不再隔行，却有 " + tallBands[0] + " 条跨多行的填充");
+        ProvinceRenderer.fillShape(exactSink, tiny, wide, 0xFFFFFFFF, -50.0, -50.0, 50.0, 50.0, false);
+        int exactGaps = 0;
+        for (int y = 1; y <= 18; y++) {
+            if (!exactRows[y]) {
+                exactGaps++;
+            }
+        }
+        check(exactGaps == 0, "关掉智能降精度后逐行填满，漏了 " + exactGaps + " 行");
         ProvinceRenderer.fillShape(tallSink, tiny, wide, 0xFFFFFFFF, -50.0, -50.0, 50.0, 50.0, true);
         check(tallBands[0] > 0, "开着智能降精度时应当隔行采样");
     }
@@ -513,12 +526,12 @@ public final class ProvinceSelfTest {
             }
         };
 
-        // 200 个 3x3 格的小方块，在这个缩放下每块只有 0.3 像素见方——四条边全都短过
-        // 智能档 0.35 像素的并边阈值，会被并成一条；精确档一条都不并，四倍落墨。
+        // 200 个 1x1 格的小方块，在这个缩放下每块只有 0.1 像素见方——四条边全都短过
+        // 智能档 0.15 像素的并边阈值，会被并成一条；精确档一条都不并，四倍落墨。
         VectorShape dotted = VectorShape.empty();
         for (int i = 0; i < 200; i++) {
             double x = i * 12.0;
-            dotted.add(VectorShape.ofRect(x, 0, x + 3.0, 3.0));
+            dotted.add(VectorShape.ofRect(x, 0, x + 1.0, 1.0));
         }
 
         int[] exact = countStrokePixels(projection, dotted, false);
@@ -675,7 +688,7 @@ public final class ProvinceSelfTest {
         List<VectorShape> parts = split.components();
         check(parts.size() == 2, "two separate islands split into 2 components, got " + parts.size());
 
-        // 洞也会被切出来，但它的中心不属于整体，渲染层靠 contains 把它滤掉。
+        // 孔洞属于几何边界，但不应生成地名。
         VectorShape ring = VectorShape.ofRect(0, 0, 40, 40);
         ring.subtract(VectorShape.ofRect(15, 15, 25, 25));
         check(!ring.contains(20.0, 20.0), "the hole is not part of the shape");
@@ -691,6 +704,8 @@ public final class ProvinceSelfTest {
             }
         }
         check(holeSplitOut, "a hole is split out as its own component and can be filtered by contains");
+        check(ring.labelParts().size() == 1, "a hole is not a label");
+        check(split.labelParts().size() == 2, "two separated islands still have two labels");
         check(!ring.components().isEmpty(), "components of a ring are not empty");
     }
 
@@ -992,6 +1007,7 @@ public final class ProvinceSelfTest {
             check(rb.tier() == 2, "nbt child tier " + rb.tier());
             check(Math.abs(rb.shape().measure() - 9.0) < 0.5, "nbt child area " + rb.shape().measure());
         }
+        check(restored.nextId() == source.nextId(), "round trip preserves nextId");
         check(restored.nextId() > Math.max(a.id(), b.id()), "nbt nextId " + restored.nextId());
         check(restored.findFinestAt(3, 3) == rb, "restored spatial index finds the child");
     }
@@ -1130,11 +1146,13 @@ public final class ProvinceSelfTest {
      * 没装小地图时目标类根本不在，那种情况算通过（那份配置本来就是 required=false）。
      */
     private static void testMinimapHook() {
-        check(hasInjectedHandler("xaero.hud.minimap.element.render.MinimapElementRendererHandler", "drawProvinces"),
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("xaerominimap")) {
+            check(hasInjectedHandler("xaero.hud.minimap.element.render.MinimapElementRendererHandler", "drawProvinces"),
                 "the minimap element renderer carries our draw hook");
         check(hasInjectedHandler("xaero.hud.minimap.element.render.map.MinimapElementMapRendererHandler",
                 "captureTransform"),
                 "the minimap element map handler hands over this frame's transform");
+        }
         MinimapProjection projection = new MinimapProjection(100.0, 60.0, 12.5, -33.25, 0.5, 0.866, 1.75);
         double worldX = 40.0;
         double worldZ = 15.0;

@@ -40,14 +40,14 @@ public final class ProvinceMapOverlay {
     private static final int GAP = 2;
     private static final int STATUS_LINES = 3;
 
-    private static final int COL_PANEL = 0xC8101016;
-    private static final int COL_EDGE = 0xFF3C3C46;
-    private static final int COL_BTN = 0xC0222230;
-    private static final int COL_BTN_HOVER = 0xE0343448;
-    private static final int COL_BTN_SEL = 0xE0285C8C;
+    private static final int COL_PANEL = 0xEB101D2A;
+    private static final int COL_EDGE = 0xFF354B60;
+    private static final int COL_BTN = 0xE5203041;
+    private static final int COL_BTN_HOVER = 0xFF344D62;
+    private static final int COL_BTN_SEL = 0xFF1A5774;
     private static final int COL_BTN_OFF = 0x80181A20;
     private static final int COL_TEXT = 0xFFFFFFFF;
-    private static final int COL_TEXT_DIM = 0xFF9AA0AA;
+    private static final int COL_TEXT_DIM = 0xFFBED0DF;
     private static final int COL_TEXT_OFF = 0xFF66666E;
 
 
@@ -85,6 +85,7 @@ public final class ProvinceMapOverlay {
         ProvinceStore store = ProvinceClient.data().store();
         XaeroMapProjection projection = new XaeroMapProjection(cameraX, cameraZ, scale, screenScale, windowWidth, windowHeight);
         boolean editing = ProvinceEditor.isActive();
+        if (!editing) exportsOpen = false;
         // 笔宽按「每方块多少像素」换算，缩放地图时手感才一致。
         ProvinceEditor.setPixelScale(projection.pixelsPerBlock());
 
@@ -100,6 +101,7 @@ public final class ProvinceMapOverlay {
         if (editing) {
             sampleDrag(mouseX, mouseY, projection);
             drawEditPreview(graphics, projection, guiWidth, guiHeight);
+            updateExports(mouseX, mouseY);
             drawPanel(graphics, font, (int) mouseX, (int) mouseY);
         }
 
@@ -140,6 +142,11 @@ public final class ProvinceMapOverlay {
             } else if (!province.visible()) {
                 continue;
             }
+            VectorShape.Bounds b = province.shape().bounds();
+            if (b == null || projection.screenX(b.maxX(), b.minZ()) < 0
+                    || projection.screenX(b.minX(), b.minZ()) > guiWidth
+                    || projection.screenY(b.minX(), b.maxZ()) < 0
+                    || projection.screenY(b.minX(), b.minZ()) > guiHeight) continue;
             double[] anchor = anchorInside(province);
             if (anchor == null) {
                 continue;
@@ -178,11 +185,13 @@ public final class ProvinceMapOverlay {
         if (bounds == null) {
             return null;
         }
-        // 包围盒中心在里面就用它，省掉一次网格采样。
-        if (shape.contains(bounds.centerX(), bounds.centerZ())) {
-            return new double[] { bounds.centerX(), bounds.centerZ() };
-        }
-        return ProvinceRenderer.nameAnchorForText(shape, bounds, 0.0, 0.0, shape);
+        double[] cached = province.cachedNameAnchor(shape, 0, 0);
+        if (cached != null) return cached.length == 0 ? null : cached;
+        double[] point = shape.contains(bounds.centerX(), bounds.centerZ())
+                ? new double[]{bounds.centerX(), bounds.centerZ()}
+                : ProvinceRenderer.nameAnchorForText(shape, bounds, 0.0, 0.0, shape);
+        province.setNameAnchor(shape, 0, 0, point, false);
+        return point;
     }
 
     /** 屏幕角落那张「① 是哪块地」的对照表；位置由设置里的角落决定。 */
@@ -235,7 +244,7 @@ public final class ProvinceMapOverlay {
         Province parent = session.parentProvince();
         if (parent != null && inWorldView(parent.shape(), view)) {
             ProvinceRenderer.fillShape(graphics::fill, grid, parent.shape(), FILL_PARENT, 0.0, 0.0, clipW, clipH);
-            ProvinceRenderer.strokeShape(graphics::fill, grid, parent.shape(), COLOR_PARENT, 1.0, PREVIEW_STROKE_LIMIT);
+            ProvinceRenderer.strokeShape(graphics::fill, grid, parent.shape(), COLOR_PARENT, 1.0, PREVIEW_STROKE_LIMIT, clipW, clipH, 0, 0);
         }
         for (Province sibling : ProvinceEditor.store().atTier(session.tier())) {
             if (sibling.id() == session.targetId()) {
@@ -248,18 +257,18 @@ public final class ProvinceMapOverlay {
         }
 
         VectorShape working = session.working();
-        if (working != null && !working.isEmpty()) {
+        if (inWorldView(working, view)) {
             ProvinceRenderer.fillShape(graphics::fill, grid, working, FILL_WORKING, 0.0, 0.0, clipW, clipH);
-            ProvinceRenderer.strokeShape(graphics::fill, grid, working, COLOR_WORKING, 1.0, PREVIEW_STROKE_LIMIT);
+            ProvinceRenderer.strokeShape(graphics::fill, grid, working, COLOR_WORKING, 1.0, PREVIEW_STROKE_LIMIT, clipW, clipH, 0, 0);
         }
         VectorShape preview = session.preview();
-        if (preview != null && !preview.isEmpty()) {
+        if (inWorldView(preview, view)) {
             EditTool tool = session.tool();
             boolean removing = tool != null && tool.isErasing();
             ProvinceRenderer.fillShape(graphics::fill, grid, preview, removing ? FILL_REMOVE : FILL_ADD,
                     0.0, 0.0, clipW, clipH);
             ProvinceRenderer.strokeShape(graphics::fill, grid, preview,
-                    removing ? COLOR_REMOVE : COLOR_ADD, 1.0, PREVIEW_STROKE_LIMIT);
+                    removing ? COLOR_REMOVE : COLOR_ADD, 1.0, PREVIEW_STROKE_LIMIT, clipW, clipH, 0, 0);
         }
     }
 
@@ -288,6 +297,13 @@ public final class ProvinceMapOverlay {
             drawWidget(graphics, font, widget, mouseX, mouseY);
         }
 
+        graphics.fill(PANEL_X+1, PANEL_Y+1, PANEL_X+PANEL_W-1, PANEL_Y+2, 0xFF59C6DC);
+        graphics.fill(PANEL_X+PAD, statusTop-2, PANEL_X+PANEL_W-PAD, statusTop-1, COL_EDGE);
+        if (exportsOpen) {
+            int left = PANEL_X+PANEL_W, top = exportY - ROW - GAP;
+            graphics.fill(left, top-3, left+MENU_W+5, top+3*(ROW+GAP)+1, COL_PANEL);
+            for (Widget item : exportItems()) drawWidget(graphics, font, item, mouseX, mouseY);
+        }
         int textY = statusTop;
         for (String line : wrap(ProvinceEditor.status(), font, PANEL_W - 2 * PAD, STATUS_LINES)) {
             graphics.text(font, line, PANEL_X + PAD, textY, COL_TEXT_DIM);
@@ -313,7 +329,7 @@ public final class ProvinceMapOverlay {
         }
         graphics.fill(widget.x, widget.y, widget.x + widget.w, widget.y + widget.h, background);
         graphics.outline(widget.x, widget.y, widget.w, widget.h,
-                selected ? 0xFF7FD4FF : COL_EDGE);
+                selected ? 0xFF72D9F5 : COL_EDGE);
 
         String label = widget.label.get();
         if (label == null || label.isEmpty()) {
@@ -326,6 +342,32 @@ public final class ProvinceMapOverlay {
     }
 
     // ————————————————— 控件布局 —————————————————
+
+    private static boolean exportsOpen;
+    private static int exportY = PANEL_Y + PAD + 8 * (ROW + GAP);
+    private static final int MENU_W = 130;
+
+    private static List<Widget> exportItems() {
+        int x = PANEL_X + PANEL_W + 2;
+        return List.of(
+                new Widget(x, exportY-ROW-GAP, MENU_W, ROW, () -> Lang.t("province.overlay.export_screen"),
+                        () -> MapExporter.requestExport(MapExporter.ExportMode.SCREEN), null, true),
+                new Widget(x, exportY, MENU_W, ROW, () -> Lang.t("province.overlay.export_world"),
+                        () -> MapExporter.requestExport(MapExporter.ExportMode.WORLD), null, true),
+                new Widget(x, exportY+ROW+GAP, MENU_W, ROW, () -> Lang.t("province.overlay.export_range"),
+                        () -> ProvinceExportRangeScreen.open(Minecraft.getInstance().gui.screen()), null, true));
+    }
+
+    private static boolean overMenu(double x, double y) {
+        return exportsOpen && x >= PANEL_X+PANEL_W-PAD && x < PANEL_X+PANEL_W+MENU_W+5
+                && y >= exportY-ROW-GAP-3 && y < exportY+2*(ROW+GAP)+1;
+    }
+
+    private static void updateExports(double x, double y) {
+        boolean anchor = x >= PANEL_X+(PANEL_W+GAP)/2 && x < PANEL_X+PANEL_W
+                && y >= exportY && y < exportY+ROW;
+        exportsOpen = !ProvinceEditor.isDragging() && (anchor || overMenu(x, y));
+    }
 
     private static List<Widget> buildWidgets() {
         List<Widget> out = new ArrayList<>();
@@ -353,7 +395,7 @@ public final class ProvinceMapOverlay {
         for (int tier = Province.MIN_TIER; tier <= Province.MAX_TIER; tier++) {
             int value = tier;
             int cx = x + (tier - 1) * (tierW + GAP);
-            out.add(new Widget(cx, y, tierW, ROW,
+            out.add(new Widget(cx, y, tier == Province.MAX_TIER ? x + innerW - cx : tierW, ROW,
                     () -> "L" + value, () -> ProvinceEditor.setViewTier(value),
                     () -> ProvinceEditor.viewTier() == value, true));
         }
@@ -366,10 +408,10 @@ public final class ProvinceMapOverlay {
         y += ROW + GAP;
 
         int cells = ProvinceEditor.MAX_BRUSH_PIXELS - ProvinceEditor.MIN_BRUSH_PIXELS + 1;
-        int cellW = Math.max(2, innerW / cells);
+
         for (int i = 0; i < cells; i++) {
             int value = ProvinceEditor.MIN_BRUSH_PIXELS + i;
-            out.add(new Widget(x + i * cellW, y, Math.max(1, cellW - 1), ROW, () -> "",
+            out.add(new Widget(x + i * innerW / cells, y, (i + 1) * innerW / cells - i * innerW / cells - 1, ROW, () -> "",
                     () -> ProvinceEditor.setBrushPixels(value),
                     () -> ProvinceEditor.brushPixels() >= value, true));
         }
@@ -381,19 +423,11 @@ public final class ProvinceMapOverlay {
                 ProvinceEditor::cancelSession, null, ProvinceEditor.session() != null));
         y += ROW + GAP;
 
-        out.add(new Widget(x, y, innerW, ROW, () -> Lang.t("province.overlay.tree"),
+        out.add(new Widget(x, y, colW, ROW, () -> Lang.t("province.overlay.tree"),
                 ProvinceTreeScreen::open, null, true));
-        y += ROW + GAP;
-
-        out.add(new Widget(x, y, colW, ROW, () -> Lang.t("province.overlay.export_screen"),
-                () -> MapExporter.requestExport(MapExporter.ExportMode.SCREEN), null, true));
-        out.add(new Widget(x + colW + GAP, y, colW, ROW, () -> Lang.t("province.overlay.export_world"),
-                () -> MapExporter.requestExport(MapExporter.ExportMode.WORLD), null, true));
-        y += ROW + GAP;
-
-        // 第三种导出：自己填四个角。打开的是独立输入页，确认后回到这张地图导。
-        out.add(new Widget(x, y, innerW, ROW, () -> Lang.t("province.overlay.export_range"),
-                () -> ProvinceExportRangeScreen.open(Minecraft.getInstance().gui.screen()), null, true));
+        exportY = y;
+        out.add(new Widget(x + colW + GAP, y, colW, ROW, () -> Lang.t("province.overlay.export") + "  ›",
+                () -> exportsOpen = true, () -> exportsOpen, true));
         y += ROW + GAP;
 
         out.add(new Widget(x, y, colW, ROW, () -> "⚙ " + Lang.t("province.overlay.settings"),
@@ -436,7 +470,7 @@ public final class ProvinceMapOverlay {
         int edge = switch (kind) {
             case MapExporter.NOTICE_OK -> 0xFF66E08A;
             case MapExporter.NOTICE_ERROR -> 0xFFE06666;
-            default -> 0xFF7FD4FF;
+            default -> 0xFF72D9F5;
         };
         graphics.fill(x, y, x + width, y + height, background);
         graphics.outline(x, y, width, height, edge);
@@ -455,6 +489,17 @@ public final class ProvinceMapOverlay {
         if (!ProvinceEditor.isActive()) {
             return false;
         }
+        if (overMenu(mouseX, mouseY)) {
+            for (Widget item : exportItems()) {
+                if (mouseX >= item.x && mouseX < item.x+item.w && mouseY >= item.y && mouseY < item.y+item.h) {
+                    exportsOpen = false;
+                    item.action.run();
+                    break;
+                }
+            }
+            return true;
+        }
+        exportsOpen = false;
         for (Widget widget : buildWidgets()) {
             if (widget.action != null && widget.enabled
                     && mouseX >= widget.x && mouseX < widget.x + widget.w
@@ -463,6 +508,7 @@ public final class ProvinceMapOverlay {
                 return true;
             }
         }
+        if (isOverPanel(mouseX, mouseY)) return true;
         XaeroMapProjection projection = new XaeroMapProjection(cameraX, cameraZ, scale, screenScale, windowWidth, windowHeight);
         ProvinceEditor.onPress(projection.worldX(mouseX, mouseY), projection.worldZ(mouseX, mouseY),
                 shiftDown());
@@ -481,7 +527,7 @@ public final class ProvinceMapOverlay {
         if (!ProvinceEditor.isDragging()) {
             return;
         }
-        if (isOverPanel(mouseX, mouseY)) {
+        if (isOverPanel(mouseX, mouseY) || overMenu(mouseX, mouseY)) {
             return;
         }
         ProvinceEditor.onDrag(projection.worldX(mouseX, mouseY), projection.worldZ(mouseX, mouseY),
