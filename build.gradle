@@ -1,84 +1,38 @@
 plugins {
-    // 26.x 线用原生 loom（无 remap 后缀），依赖一律走 implementation（非 1.x 时代的 mod 依赖配置）。
-    id 'net.fabricmc.fabric-loom' version "${loom_version}"
-    id 'maven-publish'
+    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
 }
-
-// group 与 mod_version 都从 gradle.properties 来，这里只拼产物名。
-// Fabric 的惯例是「版本号 + MC 版本」：'+' 后面是构建元数据，游戏版本不同、模组版本可能相同，
-// 所以产物名必须带出来，玩家一眼就知道这个 jar 是给哪一版游戏用的。
-// 产物固定叫 Province-<版本>+<MC 版本>.jar（默认会跟 settings.gradle 里的工程目录名走，
-// 那样出来的是 mc-province-x.y.z.jar）。
-version = "${mod_version}+${minecraft_version}"
-base {
-    archivesName = "Province"
-}
-
+base { archivesName = 'Province' }
+version = "${mod_version}+${range_name}"
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
-    // 26.1 起 Minecraft 不再混淆，Mojang 官方类名直接可用，因此没有映射声明
-    // （26.x 无 yarn，loom 26.1+ 对未混淆版本默认即官方名；官方 26.2 / 26.3 分支示例都不写映射行）。
-    // 依赖配置用 implementation（1.x 时代是 mod 依赖配置，26.x 用普通 implementation）。
-    implementation "net.fabricmc:fabric-loader:${loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-
-
-    // Xaero 的 World Map 仅作为编译期参照（mixin 目标 + 集成 API）。
-    // 运行时由用户在 mods 目录提供，故用 compileOnly，不打包进本模组。
-    compileOnly files('_refs/xaeroworldmap-fabric-26.3-1.47.0.jar')
-
-    // 小地图同理：区划图层是靠 mixin 挂进它的渲染循环，编译期只需要它的类；
-    // 玩家没装小地图时那份 mixin 配置是 required=false，会被静默跳过。
-    // ModuleRenderContext 这类公共件在 xaerolib 里，两个 jar 都要给。
-    compileOnly files('_refs/xaerominimap-fabric-26.3-26.6.0.jar')
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    modCompileOnly fileTree('_refs') { include '*.jar' }
 }
-
 processResources {
-    filesMatching('fabric.mod.json') {
-        expand "version": version
-    }
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand version: project.version }
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = bytecode.toInteger()
 }
 
-// 目标 Java 版本用 toolchain 声明（不是 options.release + source/targetCompatibility）：
-// 环境 JDK 低于目标时（例如本机默认 Java 22、26.x 线目标 25），只有 toolchain 才会
-// 让 foojay 自动 provision 对应 JDK；否则 javac 会直接报「不支持发行版本 25」。
-// 实测：2026-09，Java 22 环境 + 目标 25，加 toolchain 后构建成功。
-java {
-    withSourcesJar()
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+sourceSets.main.java.srcDirs += ['shared/gui-1.x/java', 'shared/hud-classic/java', 'shared/input-legacy/java', 'shared/main/java', 'shared/nbt-legacy/java', 'shared/pose-stack/java', 'shared/tick-standard/java']
+sourceSets.main.resources.srcDir 'shared/main/resources'
+
+sourceSets {
+    regression {
+        java.srcDir 'shared/regression/java'
+        compileClasspath = sourceSets.main.output
+        runtimeClasspath = output + compileClasspath
     }
 }
-
-// 26.3 把鼠标按键编号从 GLFW 的 0/1/2 换成了 InputConstants 的 1/2/3。
-// 界面里只要还有一处 event.button() != 0，那个界面的左键就会整片穿透到下面的地图
-// （0.2.4 就是这么把 0.2.3 的修复弄丢的，issue #6）。判定统一走
-// com.mcprovince.client.gui.MouseButtons，这个任务把回归挡在构建阶段。
-tasks.register('checkMouseButtons') {
-    description = '界面源码里禁止用 GLFW 的 0 判左键。'
-    group = 'verification'
-    def sources = fileTree('src/main/java') { include '**/*.java' }
-    inputs.files(sources)
-    doLast {
-        def bad = []
-        sources.each { file ->
-            if (file.name == 'MouseButtons.java') {
-                return
-            }
-            file.eachLine { line, number ->
-                if (line ==~ /.*\.button\(\)\s*[!=]=\s*0.*/) {
-                    bad << "${file.name}:${number}: ${line.trim()}"
-                }
-            }
-        }
-        if (!bad.isEmpty()) {
-            throw new GradleException(
-                    '这些地方还在用 GLFW 的 0 判左键（26.3 起左键是 InputConstants 的 1），' +
-                            '改走 MouseButtons.isLeft(...)：\n' + bad.join('\n'))
-        }
-    }
+tasks.register('testContours', JavaExec) {
+    dependsOn regressionClasses
+    classpath = sourceSets.regression.runtimeClasspath
+    mainClass = 'com.mcprovince.core.ContourTest'
 }
-
-tasks.named('check') {
-    dependsOn 'checkMouseButtons'
-}
+check.dependsOn testContours

@@ -5,10 +5,10 @@ import com.mcprovince.core.Lang;
 import com.mcprovince.core.Language;
 import com.mcprovince.core.NameFormat;
 import com.mcprovince.core.Province;
+import com.mcprovince.data.NbtCompat;
 import net.minecraft.client.Minecraft;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -93,6 +93,7 @@ public final class ProvinceSettings {
     }
     /** 选区笔 / 选区擦在屏幕上的粗细（像素）。只影响这两个工具。 */
     public int brushPixels = 9;
+    public int waterThreshold = 10_000;
     /**
      * 序号标记：地名在屏幕上挤不下、被整块藏起来的区划，改在它身上标一个带圈数字，
      * 屏幕角落再列出这些数字分别是谁。默认关。
@@ -181,41 +182,42 @@ public final class ProvinceSettings {
             return;
         }
         try {
-            CompoundTag tag = NbtIo.readCompressed(path, NbtAccounter.defaultQuota());
-            this.languageCode = tag.getStringOr("language", this.languageCode);
-            this.worldMapEnabled = tag.getBooleanOr("worldMapEnabled", this.worldMapEnabled);
-            this.minimapEnabled = tag.getBooleanOr("minimapEnabled", this.minimapEnabled);
+            CompoundTag tag = NbtIo.readCompressed(path.toFile());
+            this.languageCode = NbtCompat.stringOr(tag, "language", this.languageCode);
+            this.worldMapEnabled = NbtCompat.boolOr(tag, "worldMapEnabled", this.worldMapEnabled);
+            this.minimapEnabled = NbtCompat.boolOr(tag, "minimapEnabled", this.minimapEnabled);
             // 不再兼容旧的 highestTierShown：那一版默认值是最高级，留着会把新默认值第一级顶掉。
-            this.shownTier = clamp(tag.getIntOr("shownTier", this.shownTier),
+            this.shownTier = clamp(NbtCompat.intOr(tag, "shownTier", this.shownTier),
                     Province.MIN_TIER, Province.MAX_TIER);
             this.collapsed.clear();
-            for (String part : tag.getStringOr("collapsed", "").split(",")) {
+            for (String part : NbtCompat.stringOr(tag, "collapsed", "").split(",")) {
                 if (!part.isEmpty() && part.chars().allMatch(Character::isDigit)) {
                     this.collapsed.add(Integer.parseInt(part));
                 }
             }
-            this.showNames = tag.getBooleanOr("showNames", this.showNames);
-            this.nameSlack = clamp(tag.getIntOr("nameSlack", this.nameSlack), NAME_SLACK_MIN, NAME_SLACK_MAX);
-            this.nameFormat = NameFormat.byKey(tag.getStringOr("nameFormat", this.nameFormat.key()));
-            this.showFilled = tag.getBooleanOr("showFilled", this.showFilled);
-            this.fillOpacityPercent = clamp(tag.getIntOr("fillOpacity", this.fillOpacityPercent), 0, 100);
-            this.smartFill = tag.getBooleanOr("smartFill", this.smartFill);
-            this.smartStroke = tag.getBooleanOr("smartStroke", this.smartStroke);
-            this.brushPixels = clamp(tag.getIntOr("brushPixels", this.brushPixels), 2, 48);
-            this.serialMarks = tag.getBooleanOr("serialMarks", this.serialMarks);
-            this.serialCorner = SerialCorner.byName(tag.getStringOr("serialCorner", this.serialCorner.name()));
-            this.areaInKilo = tag.getBooleanOr("areaInKilo", this.areaInKilo);
-            this.borderStyle = BorderStyle.byKey(tag.getStringOr("borderStyle", this.borderStyle.key()));
-            this.borderWidth = clamp(tag.getIntOr("borderWidth", this.borderWidth), 1, 8);
-            this.exportWithProvinces = tag.getBooleanOr("exportWithProvinces", this.exportWithProvinces);
-            this.titleEnabled = tag.getBooleanOr("titleEnabled", this.titleEnabled);
-            this.titleSubtitle = tag.getBooleanOr("titleSubtitle", this.titleSubtitle);
-            this.titleTier = clamp(tag.getIntOr("titleTier", this.titleTier), Province.MIN_TIER, Province.MAX_TIER);
-            this.titleFormat = NameFormat.byKey(tag.getStringOr("titleFormat", this.titleFormat.key()));
-            this.titleFadeIn = clamp(tag.getIntOr("titleFadeIn", this.titleFadeIn), 0, 200);
-            this.titleStay = clamp(tag.getIntOr("titleStay", this.titleStay), 10, 600);
-            this.titleFadeOut = clamp(tag.getIntOr("titleFadeOut", this.titleFadeOut), 0, 200);
-        } catch (IOException e) {
+            this.showNames = NbtCompat.boolOr(tag, "showNames", this.showNames);
+            this.nameSlack = clamp(NbtCompat.intOr(tag, "nameSlack", this.nameSlack), NAME_SLACK_MIN, NAME_SLACK_MAX);
+            this.nameFormat = NameFormat.byKey(NbtCompat.stringOr(tag, "nameFormat", this.nameFormat.key()));
+            this.showFilled = NbtCompat.boolOr(tag, "showFilled", this.showFilled);
+            this.fillOpacityPercent = clamp(NbtCompat.intOr(tag, "fillOpacity", this.fillOpacityPercent), 0, 100);
+            this.smartFill = NbtCompat.boolOr(tag, "smartFill", this.smartFill);
+            this.smartStroke = NbtCompat.boolOr(tag, "smartStroke", this.smartStroke);
+            this.brushPixels = clamp(NbtCompat.intOr(tag, "brushPixels", this.brushPixels), 2, 48);
+            this.waterThreshold = clamp(NbtCompat.intOr(tag, "waterThreshold", this.waterThreshold), 0, 1_000_000_000);
+            this.serialMarks = NbtCompat.boolOr(tag, "serialMarks", this.serialMarks);
+            this.serialCorner = SerialCorner.byName(NbtCompat.stringOr(tag, "serialCorner", this.serialCorner.name()));
+            this.areaInKilo = NbtCompat.boolOr(tag, "areaInKilo", this.areaInKilo);
+            this.borderStyle = BorderStyle.byKey(NbtCompat.stringOr(tag, "borderStyle", this.borderStyle.key()));
+            this.borderWidth = clamp(NbtCompat.intOr(tag, "borderWidth", this.borderWidth), 1, 8);
+            this.exportWithProvinces = NbtCompat.boolOr(tag, "exportWithProvinces", this.exportWithProvinces);
+            this.titleEnabled = NbtCompat.boolOr(tag, "titleEnabled", this.titleEnabled);
+            this.titleSubtitle = NbtCompat.boolOr(tag, "titleSubtitle", this.titleSubtitle);
+            this.titleTier = clamp(NbtCompat.intOr(tag, "titleTier", this.titleTier), Province.MIN_TIER, Province.MAX_TIER);
+            this.titleFormat = NameFormat.byKey(NbtCompat.stringOr(tag, "titleFormat", this.titleFormat.key()));
+            this.titleFadeIn = clamp(NbtCompat.intOr(tag, "titleFadeIn", this.titleFadeIn), 0, 200);
+            this.titleStay = clamp(NbtCompat.intOr(tag, "titleStay", this.titleStay), 10, 600);
+            this.titleFadeOut = clamp(NbtCompat.intOr(tag, "titleFadeOut", this.titleFadeOut), 0, 200);
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("读取设置失败：{}", path, e);
         }
     }
@@ -243,6 +245,7 @@ public final class ProvinceSettings {
         tag.putInt("fillOpacity", this.fillOpacityPercent);
         tag.putBoolean("smartFill", this.smartFill);
         tag.putBoolean("smartStroke", this.smartStroke);
+        tag.putInt("waterThreshold", this.waterThreshold);
         tag.putInt("brushPixels", this.brushPixels);
         tag.putBoolean("serialMarks", this.serialMarks);
         tag.putString("serialCorner", this.serialCorner.name());
@@ -262,8 +265,8 @@ public final class ProvinceSettings {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            NbtIo.writeCompressed(tag, path);
-        } catch (IOException e) {
+            NbtIo.writeCompressed(tag, path.toFile());
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("保存设置失败：{}", path, e);
         }
     }

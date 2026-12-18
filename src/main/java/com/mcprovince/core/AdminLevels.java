@@ -1,9 +1,9 @@
 package com.mcprovince.core;
 
+import com.mcprovince.data.NbtCompat;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -380,13 +380,13 @@ public final class AdminLevels {
             return;
         }
         try {
-            CompoundTag tag = NbtIo.readCompressed(path, NbtAccounter.defaultQuota());
-            ListTag list = tag.getListOrEmpty("levels");
+            CompoundTag tag = NbtIo.readCompressed(path.toFile());
+            ListTag list = NbtCompat.listOr(tag, "levels");
             for (int i = 0; i < list.size(); i++) {
-                CompoundTag entry = list.getCompoundOrEmpty(i);
-                String key = entry.getStringOr("key", "");
-                String zh = entry.getStringOr("zh", "");
-                String en = entry.getStringOr("en", "");
+                CompoundTag entry = NbtCompat.compoundOr(list, i);
+                String key = NbtCompat.stringOr(entry, "key", "");
+                String zh = NbtCompat.stringOr(entry, "zh", "");
+                String en = NbtCompat.stringOr(entry, "en", "");
                 if (key.isEmpty() || zh.isEmpty()) {
                     continue;
                 }
@@ -398,7 +398,7 @@ public final class AdminLevels {
                 USER.add(name);
                 USER_BY_KEY.put(key, name);
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("读取自定义级别名失败：{}", path, e);
         }
     }
@@ -420,8 +420,8 @@ public final class AdminLevels {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            NbtIo.writeCompressed(tag, path);
-        } catch (IOException e) {
+            NbtIo.writeCompressed(tag, path.toFile());
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("保存自定义级别名失败：{}", path, e);
         }
     }

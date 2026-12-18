@@ -19,8 +19,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 
 /**
- * 玩家的行政区划数据。存在客户端配置目录里，按「存档 / 服务器」分开存放，
- * 和 Xaero 的路径点一样属于玩家自己的资料。
+ * 单人数据跟随存档，联机数据按服务器地址保存在客户端。不同维度分别存储。
  */
 public final class ProvinceData {
 
@@ -33,6 +32,7 @@ public final class ProvinceData {
     private Path file;
     private String worldKey;
     private boolean dirty;
+    private boolean readFailed;
 
     public ProvinceStore store() {
         return this.store;
@@ -46,6 +46,11 @@ public final class ProvinceData {
         return this.worldKey;
     }
 
+    public void installPrepared(ProvinceStore prepared) {
+        this.store = prepared;
+        this.dirty = true;
+    }
+
     public void markDirty() {
         this.dirty = true;
     }
@@ -56,7 +61,7 @@ public final class ProvinceData {
         if (key.equals(this.worldKey)) {
             return;
         }
-        saveNow();
+        save();
         this.worldKey = key;
         this.file = dataDir(minecraft).resolve(dimensionKey(minecraft) + ".nbt");
         load();
@@ -100,15 +105,38 @@ public final class ProvinceData {
         this.dirty = true;
     }
 
+    // 1.20.2 changed the NbtAccounter constructor; both releases expose NbtIo.read(DataInput, ...).
+    private static CompoundTag readLegacyNbt(Path path) throws IOException {
+        long limit = 128L * 1024 * 1024;
+        NbtAccounter quota;
+        try {
+            try {
+                quota = NbtAccounter.class.getConstructor(long.class).newInstance(limit);
+            } catch (NoSuchMethodException newer) {
+                quota = NbtAccounter.class.getConstructor(long.class, int.class).newInstance(limit, 512);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("Unable to initialize NBT quota", e);
+        }
+        try (var input = Files.newInputStream(path);
+                var data = new java.io.DataInputStream(new java.io.BufferedInputStream(
+                        new java.util.zip.GZIPInputStream(input)))) {
+            return NbtIo.read(data, quota);
+        }
+    }
+
     public void load() {
         this.store = new ProvinceStore();
+        this.readFailed = false;
         this.dirty = false;
-        if (this.file == null || !Files.exists(this.file)) {
+        if (this.file == null || Files.notExists(this.file)) {
             return;
         }
         try {
-            CompoundTag tag = NbtIo.readCompressed(this.file, NbtAccounter.defaultQuota());
-            boolean legacy = ProvinceNbt.read(tag, this.store);
+            CompoundTag tag = readLegacyNbt(this.file);
+            ProvinceStore incoming = new ProvinceStore();
+            boolean legacy = ProvinceNbt.read(tag, incoming);
+            this.store = incoming;
             LOGGER.info("载入 {} 个行政区划（{}）", this.store.size(), this.worldKey);
             if (legacy) {
                 // 老存档的曲线边界已经吸附到方块格线上了，立刻回写，省得每次进存档都重算一遍。
@@ -116,7 +144,14 @@ public final class ProvinceData {
                 saveNow();
                 LOGGER.info("已把旧版曲线边界吸附到方块格线上（{}）", this.worldKey);
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            this.readFailed = true;
+            try {
+                Path backup = file.resolveSibling(file.getFileName() + ".failed-backup");
+                if (Files.notExists(backup)) Files.copy(file, backup);
+            } catch (IOException | RuntimeException problem) {
+                e.addSuppressed(problem);
+            }
             LOGGER.error("读取行政区划数据失败：{}", this.file, e);
         }
     }
@@ -136,9 +171,22 @@ public final class ProvinceData {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            NbtIo.writeCompressed(ProvinceNbt.write(this.store), this.file);
+            Path destination = readFailed ? file.resolveSibling(file.getFileName() + ".recovery") : file;
+            Path temp = Files.createTempFile(destination.toAbsolutePath().getParent(), ".province-", ".tmp");
+            try {
+                NbtIo.writeCompressed(ProvinceNbt.write(this.store), temp.toFile());
+                try {
+                    Files.move(temp, destination, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+                    Files.move(temp, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                if (readFailed) LOGGER.warn("原档读取失败，编辑结果另存至 {}", destination);
+            } finally {
+                Files.deleteIfExists(temp);
+            }
             this.dirty = false;
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("保存行政区划数据失败：{}", this.file, e);
         }
     }
@@ -165,7 +213,7 @@ public final class ProvinceData {
         }
         IntegratedServer integrated = minecraft.getSingleplayerServer();
         if (integrated != null) {
-            Path directory = integrated.getServerDirectory();
+            Path directory = integrated.getWorldPath(LevelResource.ROOT).normalize();
             if (directory != null && directory.getFileName() != null) {
                 return "world_" + sanitize(directory.getFileName().toString());
             }
@@ -179,7 +227,7 @@ public final class ProvinceData {
         if (level == null) {
             return "unknown";
         }
-        return sanitize(level.dimension().identifier().toString());
+        return sanitize(level.dimension().location().toString());
     }
 
     private static String sanitize(String raw) {
