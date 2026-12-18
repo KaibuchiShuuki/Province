@@ -73,9 +73,9 @@ public class ProvinceLevelScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
-            int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        super.extractRenderState(graphics);
         int boxW = Math.min(240, this.width - 40);
         int boxX = (this.width - boxW) / 2;
         Ui.scrollingText(graphics, this.font, "lvl:native", Lang.t("province.level.native"),

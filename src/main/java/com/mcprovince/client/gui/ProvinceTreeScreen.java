@@ -32,7 +32,6 @@ public class ProvinceTreeScreen extends Screen {
     private static final int ROW_STEP = ROW_H + ROW_GAP;
     private static final int PAD = 10;
     private static final int SWATCH = 10;
-    private static final int DEL_W = 16;
     private static final int SUB_W = 16;
     private static final int SET_W = 16;
     /** 三条杠（拖拽排序）按钮的宽度。 */
@@ -45,11 +44,9 @@ public class ProvinceTreeScreen extends Screen {
     private static final int INDENT = 14;
     private static final int MAX_INDENT = 8;
 
-    private static final int COL_PANEL = 0xF0121218;
-    private static final int COL_EDGE = 0xFF3C3C46;
+    private static final int COL_PANEL = 0xF0111D2A;
+    private static final int COL_EDGE = 0xFF3A5065;
     private static final int COL_ROW_HOVER = 0x30FFFFFF;
-    private static final int COL_DEL = 0x60A03340;
-    private static final int COL_DEL_HOVER = 0xE0D05060;
     private static final int COL_SUB = 0x60306040;
     private static final int COL_SUB_HOVER = 0xE060C080;
     private static final int COL_SET = 0x60404070;
@@ -150,14 +147,9 @@ public class ProvinceTreeScreen extends Screen {
         return this.panelX + this.panelW - PAD - GRIP_W;
     }
 
-    /** 「✕」按钮：连下级一起删掉。 */
-    private int delX() {
-        return gripX() - 4 - DEL_W;
-    }
-
-    /** 「＋子区」按钮的横坐标，紧挨在 ✕ 左边。 */
+    /** 子区按钮紧邻排序把手。 */
     private int subX() {
-        return delX() - SUB_W - 4;
+        return gripX() - SUB_W - 4;
     }
 
     /** 「⚙」按钮：改名 / 换色 / 换级别。 */
@@ -183,7 +175,7 @@ public class ProvinceTreeScreen extends Screen {
     /** 底部一排控件的横坐标：关闭 ＋新建。 */
     private int[] footerLayout() {
         int closeW = 56;
-        int groupW = closeW + 8 + NEW_W;
+        int groupW = closeW + 8 + NEW_W + 74;
         int groupX = Math.max(8, this.width / 2 - groupW / 2);
         return new int[] { groupX, closeW, groupX + closeW + 8 };
     }
@@ -200,18 +192,19 @@ public class ProvinceTreeScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xC0000000);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        super.extractRenderState(graphics);
         this.rows = buildRows();
         this.view.setContentH(this.rows.size() * ROW_STEP);
 
         ProvinceSettings settings = ProvinceSettings.get();
-        String head = this.title.getString();
+        String head = this.title.getString() + "   ·   " + Lang.t("province.tree.count", this.rows.size());
         Ui.scrollingText(graphics, this.font, "treeTitle", head, mouseX, mouseY, 10, 6, this.width - 20, 12, COL_TEXT, true);
         graphics.fill(this.panelX, this.panelY, this.panelX + this.panelW, this.panelY + this.panelH, COL_PANEL);
         graphics.outline(this.panelX, this.panelY, this.panelW, this.panelH, COL_EDGE);
@@ -221,7 +214,6 @@ public class ProvinceTreeScreen extends Screen {
                     this.panelY + 18, COL_TEXT_DIM);
         }
 
-        int dX = delX();
         int sX = subX();
         int cX = setX();
         int gX = gripX();
@@ -304,11 +296,6 @@ public class ProvinceTreeScreen extends Screen {
             graphics.outline(sX, y + 1, SUB_W, ROW_H - 2, COL_EDGE);
             graphics.centeredText(this.font, "+", sX + SUB_W / 2, y + 5, COL_TEXT);
 
-            boolean overDelete = Ui.inside(mouseX, mouseY, dX, y + 1, DEL_W, ROW_H - 2);
-            graphics.fill(dX, y + 1, dX + DEL_W, y + ROW_H - 1, overDelete ? COL_DEL_HOVER : COL_DEL);
-            graphics.outline(dX, y + 1, DEL_W, ROW_H - 2, COL_EDGE);
-            graphics.centeredText(this.font, "✕", dX + DEL_W / 2, y + 5, COL_TEXT);
-
             boolean overGrip = Ui.inside(mouseX, mouseY, gX, y + 1, GRIP_W, ROW_H - 2);
             graphics.fill(gX, y + 1, gX + GRIP_W, y + ROW_H - 1, overGrip ? COL_GRIP_HOVER : COL_GRIP);
             graphics.outline(gX, y + 1, GRIP_W, ROW_H - 2, COL_EDGE);
@@ -322,7 +309,8 @@ public class ProvinceTreeScreen extends Screen {
         int fy = footerY();
         Ui.button(graphics, this.font, mouseX, mouseY, footer[0], fy, footer[1], 16, Lang.t("province.gui.close"), false);
         Ui.button(graphics, this.font, mouseX, mouseY, footer[2], fy, NEW_W, 16, Lang.t("province.tree.new_root"), true);
-        graphics.text(this.font, Lang.t("province.tree.count", this.rows.size()), footer[2] + NEW_W + 12, fy + 4, COL_TEXT_DIM);
+        if (ProvinceEditor.canUndo()) Ui.button(graphics, this.font, mouseX, mouseY,
+                footer[2]+NEW_W+8, fy, 66, 16, Lang.t("province.tree.undo"), false);
     }
 
     @Override
@@ -338,7 +326,6 @@ public class ProvinceTreeScreen extends Screen {
             return true;
         }
 
-        int dX = delX();
         if (this.view.containsY(mouseY)) {
             for (int index = 0; index < this.rows.size(); index++) {
                 Row row = this.rows.get(index);
@@ -363,12 +350,6 @@ public class ProvinceTreeScreen extends Screen {
                     this.dragIndex = index;
                     return true;
                 }
-                if (Ui.inside(mouseX, mouseY, dX, y + 1, DEL_W, ROW_H - 2)) {
-                    ProvinceEditor.delete(row.province().id());
-                    this.rows = buildRows();
-                    this.view.setContentH(this.rows.size() * ROW_STEP);
-                    return true;
-                }
                 if (Ui.inside(mouseX, mouseY, subX(), y + 1, SUB_W, ROW_H - 2)) {
                     createUnder(row.province());
                     return true;
@@ -391,6 +372,16 @@ public class ProvinceTreeScreen extends Screen {
 
         int[] footer = footerLayout();
         int fy = footerY();
+        if (ProvinceEditor.canUndo() && Ui.inside(mouseX, mouseY, footer[2]+NEW_W+8, fy, 66, 16)) {
+            if (ProvinceEditor.session() != null && ProvinceEditor.session().hasPendingEdits()) {
+                ProvinceEditor.flash("province.water.pending");
+                onClose();
+            } else {
+                ProvinceEditor.undo();
+                init();
+            }
+            return true;
+        }
         if (Ui.inside(mouseX, mouseY, footer[0], fy, footer[1], 16)) {
             onClose();
             return true;

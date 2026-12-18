@@ -17,14 +17,14 @@ import net.minecraft.network.chat.Component;
 public class ProvinceNameScreen extends Screen {
 
     private static final int COLS = 6;
-    private static final int ROWS = 4;
-    private static final int PER_PAGE = COLS * ROWS;
+    private int rows = 4;
+    private int perPage = COLS * rows;
     private static final int CELL_H = 18;
     private static final int CELL_GAP = 2;
     private static final int SWATCH = 16;
 
-    private static final int COL_PANEL = 0xF0121218;
-    private static final int COL_EDGE = 0xFF3C3C46;
+    private static final int COL_PANEL = 0xFC111D2A;
+    private static final int COL_EDGE = 0xFF354B60;
     private static final int COL_TEXT = 0xFFFFFFFF;
     /** 自己加的级别名用这个边框色，跟内置的分开。 */
     private static final int COL_USER_EDGE = 0xFFFFC46B;
@@ -62,6 +62,94 @@ public class ProvinceNameScreen extends Screen {
     private int gridW;
     /** 两个字段标签的左边界（和输入框同一行，贴在框左边）。 */
     private int labelX;
+
+    private int cardY;
+    private boolean confirmDelete;
+    private com.mcprovince.client.WaterJob scan;
+
+    private boolean modal() { return confirmDelete || scan != null; }
+
+    private int actionWidth() { return (gridW - 18) / 4; }
+    private int actionX(int slot) {
+        return gridX + slot * (actionWidth() + 4) + (slot >= 2 ? gridW - 4 * actionWidth() - 12 : 0);
+    }
+
+    private void action(GuiGraphicsExtractor graphics, int mx, int my, int x, int y, int w, String label, int accent) {
+        boolean hover = Ui.inside(mx, my, x, y, w, 20);
+        graphics.fill(x, y, x+w, y+20, hover ? 0xFF354D61 : 0xFF203041);
+        graphics.fill(x, y+18, x+w, y+20, accent);
+        Ui.scrollingText(graphics, this.font, "action:" + label, label, mx, my,
+                x+1, y, w-2, 18, hover ? COL_TEXT : accent, true);
+    }
+
+    private void fieldBackground(GuiGraphicsExtractor graphics, EditBox field) {
+        int x = field.getX(), y = field.getY(), w = field.getWidth(), h = field.getHeight();
+        graphics.fill(x, y, x+w, y+h, 0xFF09131F);
+        graphics.outline(x, y, w, h, field.isFocused() ? 0xFF72D9F5 : COL_EDGE);
+    }
+
+    private void drawActions(GuiGraphicsExtractor graphics, int mx, int my) {
+        int y = buttonY(), w = actionWidth();
+        graphics.fill(gridX, y-5, gridX+gridW, y-4, COL_EDGE);
+        if (targetOf() != null) {
+            action(graphics, mx, my, actionX(0), y, w, Lang.t("province.water.action"), 0xFF72D9F5);
+            action(graphics, mx, my, actionX(1), y, w, Lang.t("province.region.delete"), 0xFFFF9292);
+        }
+        action(graphics, mx, my, actionX(2), y, w, Lang.t("province.gui.cancel"), 0xFFB8C6D4);
+        action(graphics, mx, my, actionX(3), y, w, Lang.t("province.gui.save"), 0xFF79E0B4);
+    }
+
+    private int popupWidth() { return Math.min(370, width - 32); }
+
+    private void drawModal(GuiGraphicsExtractor graphics, int mx, int my) {
+        if (scan != null) scan.advance();
+        int w = popupWidth(), left = (width-w)/2, y = height/2-65;
+        int accent = confirmDelete ? 0xFFFF8888 : 0xFF72D9F5;
+        graphics.fill(0, 0, width, height, 0xB0090E15);
+        graphics.fill(left, y, left+w, y+130, 0xFF14212F);
+        graphics.fill(left, y, left+w, y+2, accent);
+        String label = Lang.t(confirmDelete ? "province.region.delete" : "province.water.action");
+        Ui.scrollingText(graphics, font, "operation", label, mx, my, left+10, y+7, w-20, 14, accent, true);
+        Ui.scrollingText(graphics, font, "target", title(), mx, my, left+10, y+23, w-20, 14, COL_TEXT, true);
+        String detail = confirmDelete ? Lang.t("province.region.warn")
+                : Lang.t("province.water.limit", scan.threshold);
+        Ui.scrollingText(graphics, font, "limits", detail, mx, my, left+10, y+40, w-20, 13, 0xFFD3DEEB, true);
+        if (scan != null) {
+            graphics.fill(left+12, y+59, left+w-12, y+64, 0xFF344859);
+            graphics.fill(left+12, y+59, left+12+(w-24)*scan.progress()/100, y+64, accent);
+            Ui.scrollingText(graphics, font, "scan", scan.status(), mx, my, left+10, y+66, w-20, 14, COL_TEXT, true);
+            if (scan.unknown() > 0) Ui.scrollingText(graphics, font, "unknown",
+                    Lang.t("province.water.unknown", scan.unknown()), mx, my, left+10, y+81, w-20, 13, 0xFFFFCA79, true);
+        } else {
+            Ui.scrollingText(graphics, font, "confirm", Lang.t("province.region.children"), mx, my,
+                    left+10, y+63, w-20, 16, accent, true);
+        }
+        int half = (w-30)/2;
+        action(graphics, mx, my, left+12, y+99, half, Lang.t("province.gui.cancel"), 0xFFBCCDDD);
+        if (confirmDelete || scan.canApply()) action(graphics, mx, my, left+w-12-half, y+99, half, label, accent);
+    }
+
+    private void dismiss() {
+        if (scan != null) scan.cancel();
+        scan = null;
+        confirmDelete = false;
+    }
+
+    private boolean modalClick(double mx, double my) {
+        int w = popupWidth(), left = (width-w)/2, y = height/2+34, half = (w-30)/2;
+        if (Ui.inside(mx, my, left+12, y, half, 20)) dismiss();
+        else if (Ui.inside(mx, my, left+w-12-half, y, half, 20)) {
+            if (confirmDelete) {
+                ProvinceEditor.delete(targetId);
+                dismiss();
+                onClose();
+            } else if (scan != null && scan.canApply()) {
+                hint = Lang.t(scan.apply() ? "province.water.applied" : "province.water.failed");
+                dismiss();
+            }
+        }
+        return true;
+    }
 
     public ProvinceNameScreen(Screen parent) {
         this(parent, Province.NO_PARENT);
@@ -103,32 +191,38 @@ public class ProvinceNameScreen extends Screen {
 
     @Override
     protected void init() {
+        this.rows = Math.max(1, Math.min(4, (this.height - 172) / 20));
+        this.perPage = COLS * rows;
+        this.page = Math.min(page, pageCount()-1);
+        this.cardY = Math.max(3, (this.height - (164 + rows * 20)) / 2);
+        this.gridW = Math.min(this.width - 36, 464);
+        this.gridX = (this.width - this.gridW) / 2;
+        this.gridY = cardY + 82;
         Province target = targetOf();
         String zh = target == null ? ProvinceEditor.newNameZh() : target.nameZh();
         String en = target == null ? ProvinceEditor.newNameEn() : target.nameEn();
 
         // 标签和输入框同一行：标签宽度按这语言自己的两个字算，框宽跟着留够，两个框一样长。
+        if (zhBox != null) zh = textOf(zhBox);
+        if (enBox != null) en = textOf(enBox);
         String nativeLabel = Lang.t("province.name.native");
         String englishLabel = Lang.t("province.name.english");
         int labelW = Math.max(this.font.width(nativeLabel), this.font.width(englishLabel));
         int gap = 8;
-        int boxW = Math.max(80, Math.min(240, this.width - 40 - labelW - gap));
+        int boxW = Math.max(80, this.gridW - labelW - gap);
         int totalW = labelW + gap + boxW;
         this.labelX = (this.width - totalW) / 2;
         int boxX = this.labelX + labelW + gap;
-        this.zhBox = new EditBox(this.font, boxX, 36, boxW, 18, Component.empty());
+        this.zhBox = new EditBox(this.font, boxX, cardY + 21, boxW, 18, Component.empty());
         Ui.takeOverText(this.zhBox);
         this.zhBox.setValue(zh);
         addRenderableWidget(this.zhBox);
 
-        this.enBox = new EditBox(this.font, boxX, 60, boxW, 18, Component.empty());
+        this.enBox = new EditBox(this.font, boxX, cardY + 43, boxW, 18, Component.empty());
         Ui.takeOverText(this.enBox);
         this.enBox.setValue(en);
         addRenderableWidget(this.enBox);
 
-        this.gridW = Math.min(this.width - 60, 720);
-        this.gridX = (this.width - this.gridW) / 2;
-        this.gridY = 100;
         this.cellW = (this.gridW - (COLS - 1) * CELL_GAP) / COLS;
     }
 
@@ -147,15 +241,15 @@ public class ProvinceNameScreen extends Screen {
 
     /** 翻页那一行；「添加 / 删除」两个按钮也在这行上。 */
     private int footerY() {
-        return this.gridY + ROWS * (CELL_H + CELL_GAP) + 4;
+        return this.gridY + rows * (CELL_H + CELL_GAP) + 4;
     }
 
     private int colorY() {
-        return footerY() + 24;
+        return footerY() + 20;
     }
 
     private int buttonY() {
-        return colorY() + 24;
+        return colorY() + 25;
     }
 
     /** 增删两个小按钮贴在级别面板右缘内侧，窄窗口下也不会探到面板外面去。 */
@@ -164,16 +258,16 @@ public class ProvinceNameScreen extends Screen {
     }
 
     private int delX() {
-        return this.gridX + this.gridW + 8 - TOOL_W - 4;
+        return this.gridX + this.gridW - TOOL_W;
     }
 
     private static List<AdminLevels.Name> levels() {
         return AdminLevels.all();
     }
 
-    private static int pageCount() {
+    private int pageCount() {
         // 末尾留一格给「自定义…」：自建级别名的入口得看得见，不能只靠页脚那个小加号。
-        return Math.max(1, (levels().size() + 1 + PER_PAGE - 1) / PER_PAGE);
+        return Math.max(1, (levels().size() + 1 + perPage - 1) / perPage);
     }
 
     /** 级别格子里显示的名字：切到英文时缺英文名就退回中文名，免得格子空着。 */
@@ -244,48 +338,58 @@ public class ProvinceNameScreen extends Screen {
         List<AdminLevels.Name> all = levels();
         for (int i = 0; i < all.size(); i++) {
             if (all.get(i).key().equals(key)) {
-                this.page = i / PER_PAGE;
+                this.page = i / perPage;
                 return;
             }
         }
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xB0000000);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        // Older renderers batch glyphs after fills, so never draw the form under a modal.
+        if (modal()) {
+            drawModal(graphics, mouseX, mouseY);
+            return;
+        }
+        super.extractRenderState(graphics);
 
         List<AdminLevels.Name> all = levels();
         int total = all.size();
-        int from = this.page * PER_PAGE;
-        int to = Math.min(total + 1, from + PER_PAGE);
+        int from = this.page * perPage;
+        int to = Math.min(total + 1, from + perPage);
 
         int footerY = footerY();
         int colorY = colorY();
         int buttonY = buttonY();
-        int panelTop = 24;
-        int panelBottom = buttonY + 22;
+        int panelTop = cardY;
+        int panelBottom = buttonY + 24;
 
         graphics.fill(this.gridX - 8, panelTop, this.gridX + this.gridW + 8, panelBottom, COL_PANEL);
         graphics.outline(this.gridX - 8, panelTop, this.gridW + 16, panelBottom - panelTop, COL_EDGE);
 
-        int titleW = this.gridW + 16;
+        graphics.fill(gridX-8, panelTop, gridX+gridW+8, panelTop+2, 0xFF000000 | color);
+        graphics.fill(gridX, panelTop+7, gridX+8, panelTop+15, 0xFF000000 | color);
+        int titleW = this.gridW - 20;
         Ui.scrollingText(graphics, this.font, "title:" + title(), title(), mouseX, mouseY,
-                (this.width - titleW) / 2, 8, titleW, 12, COL_TEXT, true);
+                this.gridX + 13, panelTop + 5, titleW, 12, COL_TEXT, false);
         // 标签和输入框同一行：标签宽度按这语言自己的字量过，框宽跟着让出来，不会叠上去。
         graphics.text(this.font, Lang.t("province.name.native"), this.labelX, this.zhBox.getY() + 5, COL_TEXT);
         graphics.text(this.font, Lang.t("province.name.english"), this.labelX, this.enBox.getY() + 5, COL_TEXT);
+        fieldBackground(graphics, zhBox);
+        fieldBackground(graphics, enBox);
         Ui.boxValue(graphics, this.font, this.zhBox);
         Ui.boxValue(graphics, this.font, this.enBox);
 
         AdminLevels.Name current = AdminLevels.byKey(this.levelKey);
         String levelLine = Lang.t("province.name.level", AdminLevels.labelOf(current));
         Ui.scrollingText(graphics, this.font, "level:" + levelLine, levelLine, mouseX, mouseY,
-                this.gridX, 88, this.gridW, 10, COL_TEXT, true);
+                this.gridX, this.gridY - 14, this.gridW, 12, 0xFF9ECBE6, false);
 
         String rolling = null;
         for (int index = from; index < to; index++) {
@@ -346,15 +450,12 @@ public class ProvinceNameScreen extends Screen {
                     selected ? 0xFFFFFFFF : hover ? 0xFFAAAAAA : COL_EDGE);
         }
 
-        int okW = 80;
-        Ui.button(graphics, this.font, mouseX, mouseY, this.width / 2 - okW - 4, buttonY, okW, 20, Lang.t("province.gui.ok"), false);
-        Ui.button(graphics, this.font, mouseX, mouseY, this.width / 2 + 4, buttonY, okW, 20, Lang.t("province.gui.cancel"), false);
-
+        drawActions(graphics, mouseX, mouseY);
         String footNote = !this.hint.isEmpty() ? this.hint
                 : Lang.t("province.name.foot", AdminLevels.noneLabel());
         Ui.scrollingText(graphics, this.font, "foot:" + footNote, footNote, mouseX, mouseY,
                 10, buttonY + 26, this.width - 20, 10,
-                this.hint.isEmpty() ? COL_TEXT : 0xFFFF8080, true);
+                this.hint.isEmpty() ? 0xFFBCCDDD : 0xFFFFD58A, true);
     }
 
     @Override
@@ -365,9 +466,10 @@ public class ProvinceNameScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
 
+        if (modal()) return modalClick(mouseX, mouseY);
         List<AdminLevels.Name> all = levels();
-        int from = this.page * PER_PAGE;
-        int to = Math.min(all.size() + 1, from + PER_PAGE);
+        int from = this.page * perPage;
+        int to = Math.min(all.size() + 1, from + perPage);
         for (int index = from; index < to; index++) {
             int slot = index - from;
             int cx = levelCellX(slot);
@@ -438,14 +540,15 @@ public class ProvinceNameScreen extends Screen {
             }
         }
 
-        int okW = 80;
-        if (Ui.inside(mouseX, mouseY, this.width / 2 - okW - 4, buttonY, okW, 20)) {
-            apply();
-            onClose();
-            return true;
-        }
-        if (Ui.inside(mouseX, mouseY, this.width / 2 + 4, buttonY, okW, 20)) {
-            onClose();
+        for (int slot = 0; slot < 4; slot++) {
+            if (!Ui.inside(mouseX, mouseY, actionX(slot), buttonY, actionWidth(), 20)) continue;
+            if (slot == 3) { apply(); onClose(); }
+            else if (slot == 2) onClose();
+            else if (targetOf() != null) {
+                setFocused(null);
+                if (slot == 0) scan = new com.mcprovince.client.WaterJob(targetId);
+                else confirmDelete = true;
+            }
             return true;
         }
 
@@ -454,12 +557,22 @@ public class ProvinceNameScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (modal()) {
+            if (event.key() == 256) dismiss();
+            return true;
+        }
         if (event.key() == 257 || event.key() == 335) {
             apply();
             onClose();
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    @Override
+    public void removed() {
+        dismiss();
+        super.removed();
     }
 
     private void apply() {
@@ -487,6 +600,7 @@ public class ProvinceNameScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (modal()) { dismiss(); return; }
         if (this.parent != null) {
             this.minecraft.setScreenAndShow(this.parent);
         } else {
@@ -496,7 +610,7 @@ public class ProvinceNameScreen extends Screen {
 
     /** 16 个色块横着排一行：宽屏一个格子 18px，窗口窄了就自己收，别溢出屏幕。 */
     private int colorStep() {
-        return Math.max(9, Math.min(SWATCH + 2, (this.width - 20) / PALETTE.length));
+        return Math.max(9, Math.min(SWATCH + 2, this.gridW / PALETTE.length));
     }
 
     private int colorCell() {

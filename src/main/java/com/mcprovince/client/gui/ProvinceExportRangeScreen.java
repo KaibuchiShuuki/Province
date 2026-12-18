@@ -90,13 +90,14 @@ public class ProvinceExportRangeScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xB0000000);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        super.extractRenderState(graphics);
 
         graphics.fill(this.panelLeft - PANEL_PAD, PANEL_TOP,
                 this.panelLeft + this.panelW + PANEL_PAD, PANEL_BOTTOM, COL_PANEL);
