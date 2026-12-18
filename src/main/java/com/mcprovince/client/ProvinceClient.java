@@ -67,6 +67,7 @@ public final class ProvinceClient {
             DATA.save();
         }
         ProvinceTitleTracker.tick(minecraft);
+        ProvinceCanvas.tick(minecraft);
         // 自检里延后的那几条（要等资源包加载完）靠这里跑；平时是空转。
         ProvinceSelfTest.onClientTick(minecraft);
         // 自动进世界验证小地图图层；正式游玩时空转。

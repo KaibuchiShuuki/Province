@@ -4,7 +4,9 @@
   "version": "${version}",
   "name": "Province",
   "description": "在 Minecraft 世界里划定自己的行政区划，并作为矢量图层叠在 Xaero 的世界地图上。",
-  "authors": ["Shuuki_"],
+  "authors": [
+    "Shuuki_"
+  ],
   "license": "MIT",
   "contact": {
     "homepage": "https://github.com/KaibuchiShuuki/Province",
@@ -13,18 +15,32 @@
   "icon": "assets/mc-province/icon.png",
   "environment": "client",
   "entrypoints": {
-    "main": ["com.mcprovince.McProvince"],
-    "client": ["com.mcprovince.McProvince"]
+    "client": [
+      "com.mcprovince.McProvince"
+    ]
   },
   "mixins": [
     "mc-province.mixins.json",
     "mc-province.minimap.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.15.0",
-    "minecraft": "~26.3",
-    "java": ">=25",
-    "fabric-api": "*",
+    "fabricloader": ">=0.16.10",
+    "minecraft": [
+      "=1.20.3",
+      "=1.20.4",
+      "=1.20.5",
+      "=1.20.6",
+      "=1.21",
+      "=1.21.1",
+      "=1.21.2",
+      "=1.21.3",
+      "=1.21.4"
+    ],
+    "java": ">=17",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "xaerominimap": ">=25.2.0",
     "xaeroworldmap": ">=1.39.0"
   }
 }

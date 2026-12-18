@@ -24,7 +24,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.Util;
+import net.minecraft.Util;
 import xaero.map.MapProcessor;
 import xaero.map.WorldMap;
 import xaero.map.WorldMapSession;
@@ -215,6 +215,36 @@ public final class MapExporter {
      * @return 给人看的结果说明，成功时是文件名
      */
     public static Result export(Minecraft minecraft, ExportMode mode) {
+        boolean canvas = !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("xaeroworldmap");
+        return canvas ? exportCanvas(minecraft, mode) : exportXaero(minecraft, mode);
+    }
+
+    private static Result exportCanvas(Minecraft minecraft, ExportMode mode) {
+        int[] b = mode == ExportMode.SCREEN ? currentScreenBlockRange(minecraft) : null;
+        if (mode == ExportMode.RANGE) b = new int[] {rangeMinX, rangeMinZ, rangeMaxX, rangeMaxZ};
+        if (mode == ExportMode.WORLD) {
+            int[] chunks = provinceChunkBounds();
+            if (chunks == null) return new Result(false, Lang.t("province.export.no_loaded"));
+            b = new int[] {chunks[0] * 16 - 32, chunks[1] * 16 - 32, chunks[2] * 16 + 47, chunks[3] * 16 + 47};
+        }
+        if (b == null) return new Result(false, Lang.t("province.export.view_abnormal"));
+        double w = (double)b[2] - b[0] + 1, h = (double)b[3] - b[1] + 1;
+        if (w <= 0 || h <= 0) return new Result(false, Lang.t("province.export.range_invalid"));
+        double factor = Math.min(mode == ExportMode.SCREEN ? scale : 1, MAX_RANGE_BLOCKS / Math.max(w, h));
+        try {
+            Path dir = Files.createDirectories(ProvinceData.exportDir(minecraft));
+            Path file = dir.resolve("Province-" + System.currentTimeMillis() + ".png");
+            BufferedImage blank = new BufferedImage(Math.max(1, (int)Math.round(w * factor)),
+                    Math.max(1, (int)Math.round(h * factor)), BufferedImage.TYPE_INT_ARGB);
+            drawProvinces(blank, b[0], b[1], b[2] + 1.0, b[3] + 1.0, factor);
+            if (!ImageIO.write(blank, "png", file.toFile())) throw new IOException("PNG encoder unavailable");
+            return new Result(true, file.getFileName().toString());
+        } catch (IOException | RuntimeException e) {
+            return new Result(false, Lang.t("province.export.failed", e));
+        }
+    }
+
+    private static Result exportXaero(Minecraft minecraft, ExportMode mode) {
         WorldMapSession session = WorldMapSession.getCurrentSession();
         if (session == null || !session.isUsable()) {
             return new Result(false, Lang.t("province.export.not_ready"));
@@ -262,8 +292,7 @@ public final class MapExporter {
                 return new Result(false, Lang.t("province.export.range_invalid"));
             }
             if (width > MAX_RANGE_BLOCKS || height > MAX_RANGE_BLOCKS) {
-                return new Result(false, Lang.t("province.export.range_too_large", MAX_RANGE_BLOCKS, width, height)
-                        + width + " × " + height + "）");
+                return new Result(false, Lang.t("province.export.range_too_large", MAX_RANGE_BLOCKS, width, height));
             }
             // 范围是含端点的方块坐标，落到覆盖它的最小区块集上；后面再裁回精确矩形。
             leftChunk = Math.floorDiv(rangeMinX, 16);
@@ -391,7 +420,7 @@ public final class MapExporter {
         double maxX = Double.NEGATIVE_INFINITY;
         double maxZ = Double.NEGATIVE_INFINITY;
         for (Province province : store.renderOrder()) {
-            for (VectorShape part : province.shape().components()) {
+            for (VectorShape part : province.shape().labelParts()) {
                 VectorShape.Bounds bounds = part.bounds();
                 if (bounds == null) {
                     continue;
@@ -456,9 +485,8 @@ public final class MapExporter {
     /** 导出完把生成目录打开，省得玩家自己翻存档文件夹；打不开也不影响导出本身。 */
     private static void openExportFolder(Minecraft minecraft) {
         try {
-            // 26.3 的 Util.getPlatform() 只剩 telemetryName()，开目录走 AWT。
-            java.awt.Desktop.getDesktop().open(ProvinceData.exportDir(minecraft).toFile());
-        } catch (Exception e) {
+            Util.getPlatform().openFile(ProvinceData.exportDir(minecraft).toFile());
+        } catch (RuntimeException e) {
             // 静默跳过：文件夹打不开不是导出失败。
         }
     }
@@ -475,6 +503,16 @@ public final class MapExporter {
         if (base == null || base.getWidth() <= 0 || base.getHeight() <= 0) {
             return;
         }
+        drawProvinces(base, blockMinX, blockMinZ, blockMaxX, blockMaxZ, screenPixelsPerBlock);
+        try {
+            ImageIO.write(base, "png", image.toFile());
+        } catch (IOException e) {
+            // 保留可用的底图。
+        }
+    }
+
+    private static void drawProvinces(BufferedImage base, double blockMinX, double blockMinZ,
+            double blockMaxX, double blockMaxZ, double screenPixelsPerBlock) {
         double perBlockX = base.getWidth() / (blockMaxX - blockMinX);
         double perBlockZ = base.getHeight() / (blockMaxZ - blockMinZ);
         // 导出图每方块像素 ÷ 屏幕上每方块像素：字号、虚线长度照它放大，画出来才和屏幕上是一个比例。
@@ -515,13 +553,6 @@ public final class MapExporter {
                         blockMinX, blockMinZ, perBlockX, perBlockZ,
                         exportScale, base.getWidth(), base.getHeight());
             }
-        } finally {
-            graphics.dispose();
-        }
-        try {
-            ImageIO.write(base, "png", image.toFile());
-        } catch (IOException e) {
-            // 叠不上去就把 Xaero 导出的原图留着，不算致命。
         } finally {
             graphics.dispose();
         }
@@ -646,7 +677,7 @@ public final class MapExporter {
                 boolean force = attempt >= 5;
                 VectorShape bestPart = null;
                 double bestArea = -1.0;
-                for (VectorShape part : province.shape().components()) {
+                for (VectorShape part : province.shape().labelParts()) {
                     VectorShape.Bounds partBounds = part.bounds();
                     if (partBounds == null) {
                         continue;
@@ -812,41 +843,14 @@ public final class MapExporter {
     private static Path2D.Double toPath(VectorShape shape, double blockMinX, double blockMinZ,
             double perBlockX, double perBlockZ) {
         Path2D.Double path = new Path2D.Double(Path2D.WIND_NON_ZERO);
-        boolean any = false;
-        // 一块区划可能是好几座互不相连的岛（飞地、海外部分），也可能带洞。按 components 逐个建
-        // 子路径、每个自己闭合——以前是把所有段堆在一起只 closePath 一次，两座岛之间会被连出
-        // 一条假边，导出图上看着就像边界漏了一段。
-        for (VectorShape part : shape.components()) {
-            List<double[]> segments = part.segments();
-            if (segments.isEmpty()) {
-                continue;
+        for (double[] ring : shape.outlinePoints()) {
+            path.moveTo((ring[0] - blockMinX) * perBlockX, (ring[1] - blockMinZ) * perBlockZ);
+            for (int i = 2; i < ring.length; i += 2) {
+                path.lineTo((ring[i] - blockMinX) * perBlockX, (ring[i + 1] - blockMinZ) * perBlockZ);
             }
-            double lastX = Double.NaN;
-            double lastZ = Double.NaN;
-            boolean started = false;
-            for (double[] segment : segments) {
-                if (segment.length < 4) {
-                    continue;
-                }
-                double x0 = (segment[0] - blockMinX) * perBlockX;
-                double z0 = (segment[1] - blockMinZ) * perBlockZ;
-                double x1 = (segment[2] - blockMinX) * perBlockX;
-                double z1 = (segment[3] - blockMinZ) * perBlockZ;
-                // 用容差比较端点：浮点算出来的同一坐标未必逐位相等，直接 != 会把折线切碎。
-                if (!started || Math.abs(x0 - lastX) > 1.0E-6 || Math.abs(z0 - lastZ) > 1.0E-6) {
-                    path.moveTo(x0, z0);
-                }
-                path.lineTo(x1, z1);
-                lastX = x1;
-                lastZ = z1;
-                started = true;
-                any = true;
-            }
-            if (started) {
-                path.closePath();
-            }
+            path.closePath();
         }
-        return any ? path : null;
+        return shape.isEmpty() ? null : path;
     }
 
     private static Set<Path> listPngs(Path directory) {
