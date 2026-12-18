@@ -14,19 +14,7 @@ import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
 import com.mojang.blaze3d.platform.InputConstants;
 
-/**
- * 把行政区划叠到 Xaero 的世界地图上。
- *
- * <p>0.2.1 是 {@code @Mixin(GuiMap.class)}，直接影子 cameraX/cameraZ/scale/screenScale 再注入
- * 渲染与输入。这套在 fabric-loader 0.19.3（ASM 9.10.1）上能跑，但只要换成 0.20.0
- * （ASM 9.11）启动就崩：{@code GuiMap.render} 有 5019 条指令，Mixin 的 TreeTransformer 写回类时
- * 会让 ASM 给整个类的每个方法重算栈帧，于是抛
- * {@code LimitExceededException: Too many operations}。</p>
- *
- * <p>所以从 0.2.2 起「一个字节都不碰 GuiMap」：渲染走 Fabric 给 Screen 准备的
- * {@code ScreenEvents.afterForeground}，相机参数用反射读它的 private 字段（Xaero 是第三方 mod，
- * 字段名不会被混淆），输入挂到原版的 {@code KeyboardHandler} / {@code MouseHandler} 上。</p>
- */
+/** Observe Xaero screens without mixing into GuiMap's very large render method. */
 public final class ProvinceMapHook {
 
     /** Xaero 世界地图界面的类名 —— 不直接引用类，免得类加载时机上出岔子。 */
@@ -57,20 +45,35 @@ public final class ProvinceMapHook {
     }
 
     /** 读 Xaero 的 private double 字段；读不到就给 0，绝不把地图界面拖崩。 */
-    private static double readDouble(Object target, String name) {
-        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
-            try {
-                Field field = type.getDeclaredField(name);
-                field.setAccessible(true);
-                return field.getDouble(target);
-            } catch (NoSuchFieldException ignored) {
-                // 继续往上找父类。
-            } catch (Throwable throwable) {
-                McProvince.LOGGER.warn("读不到 Xaero 世界地图的字段 {}", name, throwable);
-                return 0.0;
+    private static final ClassValue<java.util.Map<String, Field>> CAMERA = new ClassValue<>() {
+        @Override protected java.util.Map<String, Field> computeValue(Class<?> type) {
+            var result = new java.util.HashMap<String, Field>();
+            for (String name : new String[] {"cameraX", "cameraZ", "scale", "screenScale"}) {
+                for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+                    try {
+                        Field field = c.getDeclaredField(name);
+                        if (field.trySetAccessible()) result.put(name, field);
+                        break;
+                    } catch (NoSuchFieldException ignored) {
+                        // Continue with the superclass.
+                    } catch (SecurityException denied) {
+                        break;
+                    }
+                }
+                if (!result.containsKey(name)) McProvince.LOGGER.warn("Missing Xaero camera field {}", name);
             }
+            return java.util.Map.copyOf(result);
         }
-        return 0.0;
+    };
+
+    private static double readDouble(Object target, String name) {
+        Field field = CAMERA.get(target.getClass()).get(name);
+        if (field == null) return 0;
+        try {
+            return field.getDouble(target);
+        } catch (IllegalAccessException | IllegalArgumentException e) {
+            return 0;
+        }
     }
 
     private static void renderOverlay(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY,

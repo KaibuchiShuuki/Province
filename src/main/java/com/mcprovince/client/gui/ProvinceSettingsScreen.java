@@ -154,6 +154,14 @@ public class ProvinceSettingsScreen extends Screen {
         return (value > 0 ? "+" : "") + value;
     }
 
+    private static int adjustWater(int n, int direction) {
+        int scale = 1;
+        int value = direction < 0 ? n - 1 : n;
+        while (value >= 10) { value /= 10; scale *= 10; }
+        if (direction > 0 && n >= 1_000_000_000) return 1_000_000_000;
+        return clamp(n + scale * direction, 0, 1_000_000_000);
+    }
+
     private void buildRows() {
         ProvinceSettings s = ProvinceSettings.get();
         rows.clear();
@@ -194,6 +202,12 @@ public class ProvinceSettingsScreen extends Screen {
         rows.add(number(Lang.t("province.settings.border_width"), s.borderWidth,
                 () -> s.borderWidth = clamp(s.borderWidth - 1, 1, 8),
                 () -> s.borderWidth = clamp(s.borderWidth + 1, 1, 8)));
+
+        rows.add(head(Lang.t("province.water.action")));
+        rows.add(number(Lang.t("province.water.threshold"), s.waterThreshold,
+                () -> s.waterThreshold = adjustWater(s.waterThreshold, -1),
+                () -> s.waterThreshold = adjustWater(s.waterThreshold, 1)));
+        rows.add(note(Lang.t("province.water.rule")));
 
         rows.add(head(Lang.t("province.settings.section.export")));
         rows.add(toggle(Lang.t("province.settings.export_provinces"), s.exportWithProvinces,
